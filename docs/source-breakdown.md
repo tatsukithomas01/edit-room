@@ -5,7 +5,7 @@ Read only. Nothing below has been applied to Edit Room yet. Pick what goes in.
 Sources:
 1. **phantom-studio** (github.com/peppygalaxy6000/phantom-studio), sent to editors in #video-editor-gc on 8 Dec. MIT.
 2. **vibe-editing** (github.com/maddexritter-rgb/vibe-editing), the Acquisition.com kit sent to Kento on 18 Nov. MIT.
-3. **Camilo (Epic Ads Lab)**: only `002-skeleton-ads.md` plus the BEST ADS swipe folder are in your Drive. His group's other skills and his agentic editing system aren't anywhere I can reach.
+3. **Camilo (Epic Ads Lab)**: only `002-skeleton-ads.md` plus the BEST ADS swipe folder are in your Drive. No other skills from his school have been saved, and his agentic editing system isn't released yet.
 4. **Slack**: #video-editor-gc, including the `/cinematic-drama-storyboard` walkthrough (27 Nov), Adi's Ziella/Vigor breakdown (12 Dec), and the editors' check-ins.
 5. **Editor resources, START HERE** doc (18 Dec).
 6. **Revana drama-ad skill** (revana.si/skills/drama-ad). Not read: this session's network can't reach revana.si.
