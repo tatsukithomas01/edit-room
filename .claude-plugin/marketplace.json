@@ -1,0 +1,11 @@
+{
+  "name": "edit-room",
+  "owner": { "name": "Tatsuki Thomas" },
+  "plugins": [
+    {
+      "name": "edit-room",
+      "source": "./",
+      "description": "Local review board on top of Claude for producing AI drama ads."
+    }
+  ]
+}
