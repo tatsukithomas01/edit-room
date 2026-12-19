@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Edit Room server. Zero dependencies: `node room/server.mjs`.
-// Binds to 127.0.0.1 only; the board is for the editor on this machine.
+// Binds to 127.0.0.1 by default. EDIT_ROOM_BIND=0.0.0.0 (or a tunnel) for the phone; those need the access key.
 
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
 import * as S from './lib/store.mjs';
 
 const PORT = Number(process.env.EDIT_ROOM_PORT || 4747);
@@ -13,6 +16,26 @@ const HOST = process.env.EDIT_ROOM_BIND || '127.0.0.1';
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 
 S.ensureHome();
+
+// Phone access. On this computer the board needs no login. From anywhere else
+// (same Wi-Fi, or a tunnel) it needs the access key, given once as ?k=<key>,
+// then remembered in a cookie for 30 days.
+const TOKEN_FILE = path.join(S.HOME, '.access-key');
+if (!fs.existsSync(TOKEN_FILE)) fs.writeFileSync(TOKEN_FILE, crypto.randomBytes(18).toString('base64url'), { mode: 0o600 });
+const TOKEN = fs.readFileSync(TOKEN_FILE, 'utf8').trim();
+
+function isLocal(req) {
+  const ip = req.socket.remoteAddress || '';
+  const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  // Tunnels (cloudflared, ngrok) connect from localhost but add forwarding headers.
+  const forwarded = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['forwarded'];
+  return loopback && !forwarded;
+}
+const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+function cookieKey(req) {
+  const m = /(?:^|;\s*)er_key=([^;]+)/.exec(req.headers.cookie || '');
+  return m ? decodeURIComponent(m[1]) : '';
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -81,8 +104,8 @@ function column(ad, busy, failed) {
   if (busy.has(ad.id)) return 'claude';
   if (ad.stage === 'approved') return 'approved';
   if (ad.stage === 'review') return 'review';
-  if (ad.stage === 'storyboard') return 'storyboard';
-  if (failed.has(ad.id)) return ad.versions.length ? 'review' : ad.scenes.length ? 'storyboard' : 'brief';
+  if (ad.stage === 'storyboard' || ad.stage === 'locks') return 'storyboard';
+  if (failed.has(ad.id)) return ad.versions.length ? 'review' : ad.scenes.length || ad.locks?.length ? 'storyboard' : 'brief';
   if (ad.stage === 'cut') return ad.versions.length ? 'review' : 'storyboard';
   return 'brief';
 }
@@ -109,6 +132,9 @@ function summary(ad, busy, failed) {
     thumb,
     openNotes,
     failed: failed.has(ad.id),
+    quote: ad.quote || null,
+    spent: Math.round((ad.spend || []).reduce((n, x) => n + (Number(x.usd) || 0), 0) * 100) / 100,
+    signoff: ad.versions.some((v) => v.signoff?.status === 'waiting'),
     updated: ad.updated,
   };
 }
@@ -138,10 +164,46 @@ function lastClaudePing() {
   }
 }
 
+// Everything the Rules page shows: per process, the house rules, mine, and what
+// other editors submitted that I haven't imported yet.
+function rulesState() {
+  const cfg = S.getConfig();
+  const sharedFile = path.join(S.dirs.rules, '.shared');
+  const shared = new Set(S.readText(sharedFile).split('\n'));
+  let unshared = 0;
+  const processes = S.PROCESSES.map(([id, label, desc]) => {
+    const mineText = S.readText(S.myRulesFile(id));
+    const mine = S.ruleLines(mineText);
+    unshared += mine.filter((l) => !shared.has(S.ruleCore(l)) && !/\[from: /.test(l)).length;
+    const have = new Set(mine.map(S.ruleCore));
+    const dir = S.teamSubmissionsDir(id);
+    const team = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+      .filter((f) => f.endsWith('.md') && f.replace(/\.md$/, '') !== S.slug(cfg.editor || ''))
+      .map((f) => ({
+        editor: f.replace(/\.md$/, ''),
+        rules: S.ruleLines(S.readText(path.join(dir, f))).map((line) => ({ line, imported: have.has(S.ruleCore(line)) })),
+      }))
+      .filter((t) => t.rules.length);
+    return { id, label, desc, house: S.ruleLines(S.readText(S.houseRulesFile(id))), mineText, mine, team };
+  });
+  return {
+    editor: cfg.editor || '',
+    teamCopy: fs.existsSync(path.join(S.TEAM_DIR, '.git')),
+    unshared,
+    processes,
+    gold: S.ruleLines(S.readText(path.join(S.dirs.rules, 'gold.md'))),
+  };
+}
+
 const findVersion = (ad, v) => {
   const ver = ad.versions.find((x) => x.v === Number(v));
   if (!ver) throw new Error('version not found: v' + v);
   return ver;
+};
+const findLock = (ad, lockId) => {
+  const lock = (ad.locks || []).find((l) => l.id === lockId);
+  if (!lock) throw new Error('lock not found');
+  return lock;
 };
 const findFrame = (ad, sceneId, frameId) => {
   const scene = ad.scenes.find((s) => s.id === sceneId);
@@ -252,8 +314,99 @@ function act(adId, body) {
         const ver = findVersion(ad, body.v);
         ver.status = 'approved';
         ad.stage = 'approved';
+        fs.appendFileSync(path.join(S.dirs.rules, 'gold.md'),
+          `- [${S.now().slice(0, 10)}] ${ad.id} v${ver.v} (${ad.level}): ${ver.summary || ver.label} -> ads/${ad.id}/${ver.file}\n`);
         job = S.enqueue(ad.id, 'learn', { v: ver.v, reason: 'approved' });
         S.log(ad, 'editor', `Approved v${ver.v}`);
+        break;
+      }
+      case 'pullComments': {
+        const ver = findVersion(ad, body.v);
+        if (!ver.frameio) throw new Error('v' + ver.v + ' has not been sent for sign-off');
+        job = S.enqueue(ad.id, 'pull_comments', { v: ver.v });
+        break;
+      }
+      // ---- locks: look, cast + voices, sets, product. Approved before any frame or clip.
+      case 'requestLocks':
+        job = S.enqueue(ad.id, 'locks', { note: body.note || '' });
+        S.log(ad, 'editor', 'Asked for the locks (look, cast, voices, sets, product)' + (body.note ? `: ${body.note}` : ''));
+        break;
+      case 'lock': {
+        const lock = findLock(ad, body.lockId);
+        if (body.status) lock.status = body.status; // approved | reroll | pending
+        for (const k of ['text', 'voice']) if (typeof body[k] === 'string') lock[k] = body[k];
+        if (body.comment) {
+          lock.comments = lock.comments || [];
+          lock.comments.push({ at: S.now(), text: body.comment });
+          if (!body.status) lock.status = 'reroll';
+        }
+        break;
+      }
+      case 'pickLockAlt': {
+        const lock = findLock(ad, body.lockId);
+        const alt = lock.alternatives?.[body.index];
+        if (!alt) throw new Error('alternative not found');
+        lock.alternatives[body.index] = lock.image;
+        lock.image = alt;
+        lock.status = 'approved';
+        break;
+      }
+      case 'approveAllLocks':
+        (ad.locks || []).forEach((l) => l.status !== 'reroll' && (l.status = 'approved'));
+        break;
+      case 'rerollLocks': {
+        const targets = (ad.locks || []).filter((l) => l.status === 'reroll').map((l) => ({ lockId: l.id, comments: l.comments || [] }));
+        if (!targets.length) throw new Error('Nothing marked to change');
+        job = S.enqueue(ad.id, 'reroll_locks', { locks: targets });
+        S.log(ad, 'editor', `Sent ${targets.length} lock(s) back for changes`);
+        break;
+      }
+      case 'approveLocks': {
+        const pending = (ad.locks || []).filter((l) => l.status !== 'approved');
+        if (pending.length && !body.force) throw new Error(`${pending.length} lock(s) not approved yet`);
+        ad.locksApproved = S.now();
+        ad.stage = 'storyboard';
+        if (!ad.scenes.length) job = S.enqueue(ad.id, 'storyboard', {});
+        S.log(ad, 'editor', 'Approved the locks' + (job ? ', storyboard requested' : ''));
+        break;
+      }
+      // ---- spend: Claude quotes on Revana, the editor says yes or no here.
+      case 'approveQuote':
+      case 'declineQuote': {
+        if (!ad.quote) throw new Error('Nothing waiting for approval');
+        const j = S.getJob(ad.quote.jobId);
+        if (j && j.status === 'waiting') {
+          j.status = 'queued';
+          j.payload = { ...j.payload, spend: a === 'approveQuote' ? { approvedUsd: ad.quote.usd, what: ad.quote.what } : { declined: ad.quote.what } };
+          S.saveJob(j);
+          job = j;
+        }
+        S.log(ad, 'editor', `${a === 'approveQuote' ? 'Approved' : 'Declined'} $${ad.quote.usd} for ${ad.quote.what}`);
+        ad.quote = null;
+        break;
+      }
+      case 'setBudget':
+        ad.budget = { ...(ad.budget || {}), stills: Math.max(0, Number(body.stills) || 0) };
+        break;
+      // ---- Frame.io is for sign-off only (client or Tatsuki), not every internal version.
+      case 'sendForSignoff': {
+        const ver = findVersion(ad, body.v);
+        ver.signoff = { status: 'sending', who: String(body.who || '').slice(0, 80), at: S.now() };
+        job = S.enqueue(ad.id, 'signoff', { v: ver.v, who: ver.signoff.who });
+        S.log(ad, 'editor', `Sent v${ver.v} for sign-off${ver.signoff.who ? ' to ' + ver.signoff.who : ''}`);
+        break;
+      }
+      case 'linkFrameio': {
+        const ver = findVersion(ad, body.v);
+        if (!/^https:\/\//.test(body.url || '')) throw new Error('Paste the full https:// Frame.io link');
+        ver.frameio = body.url;
+        ver.signoff = { ...(ver.signoff || {}), status: 'waiting', at: S.now() };
+        break;
+      }
+      case 'signedOff': {
+        const ver = findVersion(ad, body.v);
+        ver.signoff = { ...(ver.signoff || {}), status: 'signed', at: S.now() };
+        S.log(ad, 'editor', `v${ver.v} signed off`);
         break;
       }
       case 'reopen':
@@ -279,6 +432,20 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
 
+    if (!isLocal(req)) {
+      const k = url.searchParams.get('k');
+      if (k && safeEqual(k, TOKEN)) {
+        url.searchParams.delete('k');
+        res.writeHead(302, {
+          'set-cookie': `er_key=${encodeURIComponent(TOKEN)}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax`,
+          location: url.pathname + (url.search || ''),
+        });
+        return res.end();
+      }
+      if (!safeEqual(cookieKey(req), TOKEN))
+        return send(res, 401, '<h2 style="font-family:sans-serif">Edit Room: open the link with the access key from Claude.</h2>', 'text/html');
+    }
+
     if (req.method === 'GET' && (p === '/' || p === '/index.html'))
       return serveFile(req, res, path.join(PUBLIC, 'index.html'));
 
@@ -295,11 +462,16 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       if (!b.title) return send(res, 400, { error: 'title required' });
       const ad = S.createAd(b);
-      if (b.startStoryboard !== false) {
-        S.enqueue(ad.id, 'storyboard', {});
-        S.mutateAd(ad.id, (x) => S.log(x, 'editor', 'Asked for a storyboard'));
+      // Default: locks first (look, cast, voices, sets, product), then the storyboard.
+      const start = b.start || 'locks';
+      if (start === 'locks' || start === 'storyboard') {
+        S.enqueue(ad.id, start, {});
+        S.mutateAd(ad.id, (x) => {
+          x.stage = start;
+          S.log(x, 'editor', start === 'locks' ? 'Asked for the locks' : 'Asked for a storyboard (no locks)');
+        });
       }
-      return send(res, 200, { ad });
+      return send(res, 200, { ad: S.getAd(ad.id) });
     }
 
     if ((m = /^\/api\/ads\/([a-z0-9-]+)\/action$/.exec(p)) && req.method === 'POST') {
@@ -315,8 +487,56 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { job: S.saveJob(job) });
     }
 
-    if (p === '/api/rules' || p === '/api/hooks') {
-      const file = p === '/api/rules' ? path.join(S.dirs.rules, 'learned.md') : path.join(S.HOME, 'hooks.md');
+    if (p === '/api/rules/share' && req.method === 'POST') {
+      if (S.listJobs().some((j) => j.type === 'share_rules' && ['queued', 'working'].includes(j.status)))
+        return send(res, 400, { error: 'Already sharing, give Claude a minute' });
+      return send(res, 200, { job: S.enqueue(null, 'share_rules', {}) });
+    }
+
+    if (p === '/api/rules' && req.method === 'GET') return send(res, 200, rulesState());
+
+    if ((m = /^\/api\/rules\/([a-z-]+)(?:\/(import|check))?$/.exec(p)) && req.method === 'POST' && m[1] !== 'share') {
+      const proc = S.safeProcess(m[1]);
+      const file = S.myRulesFile(proc);
+      const b = await readBody(req);
+      if (!m[2]) fs.writeFileSync(file, String(b.text ?? ''));
+      if (m[2] === 'import') {
+        const line = String(b.line || '');
+        const mine = S.ruleLines(S.readText(file)).map(S.ruleCore);
+        if (!mine.includes(S.ruleCore(line))) {
+          const body = line.replace(/^- /, '').replace(/^(\[[^\]]*\]\s*)+/, '');
+          fs.appendFileSync(file, `- [${S.now().slice(0, 10)}] [from: ${String(b.from || 'team').replace(/[\]\n]/g, '')}] ${body}\n`);
+        }
+      }
+      if (m[2] === 'check') {
+        // Opt-in: a rule becomes a check (Claude must pass it before posting) only when the editor says so.
+        const lines = S.readText(file).split('\n');
+        const i = lines.indexOf(String(b.line || ''));
+        if (i < 0) throw new Error('rule not found, refresh and try again');
+        let l = lines[i].replace(/\s*\[check\??\]/g, '');
+        if (b.to === 'check') l = l.replace(/^- /, '- [check] ');
+        lines[i] = l;
+        fs.writeFileSync(file, lines.join('\n'));
+      }
+      return send(res, 200, rulesState());
+    }
+
+    if (p === '/api/config' && req.method === 'POST') {
+      const b = await readBody(req);
+      const patch = {};
+      if (typeof b.editor === 'string') patch.editor = b.editor.trim().slice(0, 40);
+      return send(res, 200, S.setConfig(patch));
+    }
+
+    if (p === '/api/team/pull' && req.method === 'POST') {
+      if (!fs.existsSync(path.join(S.TEAM_DIR, '.git')))
+        return send(res, 400, { error: 'No team copy yet. Share your rules once (or ask Claude to set it up) and it appears.' });
+      await new Promise((ok) => execFile('git', ['-C', S.TEAM_DIR, 'pull', '--ff-only', '-q'], { timeout: 30000 }, () => ok()));
+      return send(res, 200, rulesState());
+    }
+
+    if (p === '/api/hooks') {
+      const file = path.join(S.HOME, 'hooks.md');
       if (req.method === 'GET') return send(res, 200, { text: fs.readFileSync(file, 'utf8') });
       if (req.method === 'POST') {
         const b = await readBody(req);
@@ -342,4 +562,8 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`Edit Room running at http://localhost:${PORT}`);
   console.log(`Workspace: ${S.HOME}`);
+  if (HOST !== '127.0.0.1' && HOST !== 'localhost') {
+    const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+    for (const ip of ips) console.log(`Phone (same Wi-Fi): http://${ip}:${PORT}/?k=${TOKEN}`);
+  }
 });

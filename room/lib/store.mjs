@@ -5,13 +5,17 @@
 //   ads/<adId>/ad.json        the ad: brief, storyboard, versions, notes
 //   ads/<adId>/frames|clips|renders|audio
 //   queue/<jobId>.json        jobs for Claude (queued -> working -> done|failed)
-//   rules/learned.md          rules Claude learned from this editor's notes
+//   rules/<process>.md        this editor's rules, one file per process (see PROCESSES)
+//   rules/gold.md             approved versions, kept as examples of "right"
+//   team/                     a git clone of the shared Edit Room repo (for sharing rules)
+//   config.json               { editor, teamRepo }
 //   hooks.md                  hook bank used for hook-swap variants
 
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 export const HOME = path.resolve(
   process.env.EDIT_ROOM_HOME || path.join(os.homedir(), 'EditRoom')
@@ -23,16 +27,78 @@ export const dirs = {
   rules: path.join(HOME, 'rules'),
 };
 
+// The plugin's own folder (two up from room/lib). House rules ship in learnings/.
+export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const TEAM_DIR = path.join(HOME, 'team');
+
+// Every rule belongs to one step of making an ad. Claude reads only the
+// processes a job touches, and editors import team rules process by process.
+export const PROCESSES = [
+  ['brief', 'Brief & script', 'Reading the brief, script edits, what never changes'],
+  ['cast-look', 'Look & cast', 'The film look, characters, product sheet'],
+  ['voices', 'Voices', 'Voice sentences, delivery, language'],
+  ['continuity', 'Sets & continuity', 'Locked sets, wardrobe, props, mirror scenes'],
+  ['storyboard', 'Storyboard', 'Scenes, shots, pacing on paper'],
+  ['clips', 'Clips', 'Video prompts, models, re-rolls, speech checks'],
+  ['assembly', 'Assembly', 'Joining clips, sync, format, naming'],
+  ['captions-text', 'Captions & text', 'Captions, inserts, on-screen type'],
+  ['music-sound', 'Music & sound', 'Music, SFX, mix, loudness'],
+  ['hooks-variants', 'Hooks & variants', 'Hook swaps, cutdowns, edit levels'],
+  ['end-card', 'End card & proof', 'Offer, reviews, proof, CTA'],
+  ['qa', 'QA', 'Checks before any version is posted'],
+  ['delivery', 'Delivery', 'Exports, Frame.io sign-off, file handover'],
+];
+export const PROCESS_IDS = PROCESSES.map((p) => p[0]);
+
+export function safeProcess(p) {
+  if (!PROCESS_IDS.includes(p)) throw new Error(`unknown process "${p}". Use one of: ${PROCESS_IDS.join(', ')}`);
+  return p;
+}
+export const myRulesFile = (p) => path.join(dirs.rules, safeProcess(p) + '.md');
+export const houseRulesFile = (p) => path.join(PLUGIN_ROOT, 'learnings', safeProcess(p), 'house.md');
+
+// Team submissions: from the team clone if the editor has one, else from the
+// copy that shipped with the plugin.
+export function teamSubmissionsDir(p) {
+  const fromTeam = path.join(TEAM_DIR, 'learnings', safeProcess(p), 'submitted');
+  return fs.existsSync(path.join(TEAM_DIR, '.git')) ? fromTeam : path.join(PLUGIN_ROOT, 'learnings', p, 'submitted');
+}
+
+export const ruleLines = (text) => String(text || '').split('\n').filter((l) => /^- /.test(l));
+// The words of a rule without its date, ad, tags or reason, for comparing.
+export const ruleCore = (line) =>
+  line
+    .replace(/^- /, '')
+    .replace(/\[[^\]]*\]\s*/g, '')
+    .replace(/\s*\(because:.*\)\s*$/, '')
+    .trim()
+    .toLowerCase();
+export const readText = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+
+export function getConfig() {
+  const team = readJSON(path.join(PLUGIN_ROOT, 'team.json'), {}) || {};
+  return { teamRepo: team.repo || '', ...(readJSON(path.join(HOME, 'config.json'), {}) || {}) };
+}
+export function setConfig(patch) {
+  const c = { ...getConfig(), ...patch };
+  writeJSON(path.join(HOME, 'config.json'), c);
+  return c;
+}
+
 export function ensureHome() {
   for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
-  const learned = path.join(dirs.rules, 'learned.md');
-  if (!fs.existsSync(learned)) {
-    fs.writeFileSync(
-      learned,
-      '# Learned rules\n\nRules Claude has learned from your notes. One per line, newest last.\n' +
-        'Format: `- [date] [ad] rule (because: the note that taught it)`\n\n'
-    );
+  for (const [p, label] of PROCESSES) {
+    const f = myRulesFile(p);
+    if (!fs.existsSync(f))
+      fs.writeFileSync(
+        f,
+        `# ${label}: my rules\n\nRules learned from your notes, plus team rules you chose to import. ` +
+          'Newest last.\n`[check]` = Claude must pass this before posting any version.\n\n'
+      );
   }
+  const gold = path.join(dirs.rules, 'gold.md');
+  if (!fs.existsSync(gold))
+    fs.writeFileSync(gold, '# Gold examples\n\nVersions you approved. Claude looks at these to see what "right" looks like.\n\n');
   const hooks = path.join(HOME, 'hooks.md');
   if (!fs.existsSync(hooks)) {
     fs.writeFileSync(
@@ -96,7 +162,7 @@ export function saveAd(ad) {
   return ad;
 }
 
-export function createAd({ title, client = '', brief = '', briefUrl = '', level = 'standard' }) {
+export function createAd({ title, client = '', brief = '', briefUrl = '', level = 'standard', stillsBudget = 3 }) {
   let adId = slug(title);
   let n = 2;
   while (fs.existsSync(path.join(dirs.ads, adId))) adId = slug(title) + '-' + n++;
@@ -110,10 +176,14 @@ export function createAd({ title, client = '', brief = '', briefUrl = '', level 
     client,
     brief,
     briefUrl,
-    stage: 'brief', // brief | storyboard | cut | review | approved
+    stage: 'brief', // brief | locks | storyboard | cut | review | approved
     level, // ugly | standard | polished
+    locks: [], // look, characters (with voice), sets, product: approved before any frame or clip
     scenes: [],
     versions: [],
+    budget: { stills: Number(stillsBudget) || 3 }, // USD Claude may spend on stills without asking
+    spend: [], // { usd, what, at }
+    quote: null, // { jobId, usd, what, at }: Claude is waiting for the editor to OK this spend
     hooks: [],
     log: [{ at: now(), who: 'editor', text: 'Ad created' }],
     created: now(),
@@ -195,5 +265,6 @@ export function claimNext() {
   return null;
 }
 
+// queued | working | waiting (Claude asked the editor to approve a spend) | done | failed
 export const busyAdIds = () =>
   new Set(listJobs().filter((j) => j.status === 'queued' || j.status === 'working').map((j) => j.adId));

@@ -9,11 +9,24 @@
 //              [--kind cut|revision|variant] [--variant hook_swap]
 //   er reply <adId> <v> <noteId> "what I did"  answer a note (marks it done)
 //   er log <adId> "text"
-//   er learn "rule" --ad <adId> --because "the note that taught it"
+//   er version ... --qa renders/v2.qa.json    attach the QA report (room/tools/qa.py final)
+//   er locks <adId> <locks.json>              post the locks (look, cast + voices, sets, product)
+//   er lock <adId> <lockId> [--image p] [--alts a.png,b.png] [--text ..] [--voice ..]
+//   er quote <adId> <jobId> --usd 12.40 --what "21 clips, Seedance 2.5"   ask the editor to OK a spend
+//   er spend <adId> --usd 0.36 --what "9 stills, Nano Banana Pro"         record money spent
+//   er rules <process> [<process> ...]        house + my rules for the processes a job touches
+//   er checks                                 every rule the editor made a check
+//   er learn "rule" --process clips --ad <adId> --because "the note" [--check]
+//   er note <adId> <v> "text" --t 3.2 [--kind cut] [--author "Tatsuki"] [--ref <frameio-comment-id>]
+//   er frameio <adId> <v> <url>              link a version sent for sign-off to its Frame.io review
+//   er rules-new                              my rules not yet shared with the team, by process
+//   er rules-shared                           mark them shared
+//   er config [--editor "Maven"] [--team-repo owner/edit-room]
+//   er phone                                  print phone links (Wi-Fi and tunnel)
 //   er done <jobId> [--message "..."]
 //   er fail <jobId> --error "..."
 //
-// Paths passed to storyboard/frame/version are relative to the ad folder.
+// Paths passed to storyboard/frame/version/locks are relative to the ad folder.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +34,8 @@ import { execFileSync } from 'node:child_process';
 import * as S from '../lib/store.mjs';
 
 S.ensureHome();
+// Errors read as one line for Claude and the editor, not a stack trace.
+process.on('uncaughtException', (e) => { console.error('er: ' + e.message); process.exit(1); });
 
 const argv = process.argv.slice(2);
 const cmd = argv.shift();
@@ -61,6 +76,20 @@ function thumbFor(adId, file) {
   }
 }
 
+function qaSummary(adId) {
+  if (typeof flags.qa !== 'string') {
+    console.error('er: no --qa report attached. Run room/tools/qa.py final on the render first.');
+    return null;
+  }
+  const r = JSON.parse(fs.readFileSync(path.join(adDir(adId), rel(adId, flags.qa)), 'utf8'));
+  return {
+    status: r.status,
+    failed: (r.checks || []).filter((c) => c.status === 'fail').map((c) => `${c.name}: ${c.detail}`),
+    skipped: (r.checks || []).filter((c) => c.status === 'skip').map((c) => c.name),
+    report: rel(adId, flags.qa),
+  };
+}
+
 function probeDuration(adId, file) {
   try {
     return Number(
@@ -70,6 +99,28 @@ function probeDuration(adId, file) {
   } catch {
     return null;
   }
+}
+
+// Which processes' rules a job needs. Claude runs `er rules <these>` before the job.
+const JOB_PROCESSES = {
+  locks: ['brief', 'cast-look', 'voices', 'continuity'],
+  reroll_locks: ['cast-look', 'voices', 'continuity'],
+  storyboard: ['brief', 'storyboard', 'continuity', 'cast-look'],
+  reroll_frames: ['storyboard', 'continuity', 'cast-look'],
+  build_cut: ['clips', 'voices', 'continuity', 'assembly', 'captions-text', 'music-sound', 'end-card', 'qa'],
+  revise: ['clips', 'assembly', 'captions-text', 'music-sound', 'end-card', 'qa'],
+  variants: ['hooks-variants', 'clips', 'assembly', 'captions-text', 'music-sound', 'end-card', 'qa'],
+  learn: S.PROCESS_IDS,
+  signoff: ['delivery', 'qa'],
+  pull_comments: ['delivery'],
+  share_rules: [],
+};
+
+const LOCK_KINDS = ['look', 'character', 'set', 'product'];
+
+function sharedSet() {
+  const f = path.join(S.dirs.rules, '.shared');
+  return { f, set: new Set(S.readText(f).split('\n').filter(Boolean)) };
 }
 
 switch (cmd) {
@@ -87,8 +138,10 @@ switch (cmd) {
       out({ job: null, message: 'No jobs waiting.' });
       process.exit(3);
     }
+    if (!job.adId) { out({ job }); break; }
     const ad = S.getAd(job.adId);
-    out({ job, adDir: adDir(job.adId), adTitle: ad?.title, level: ad?.level, stage: ad?.stage });
+    out({ job, adDir: adDir(job.adId), adTitle: ad?.title, level: ad?.level, stage: ad?.stage,
+      read: `er rules ${(JOB_PROCESSES[job.type] || []).join(' ')}` });
     break;
   }
 
@@ -167,6 +220,7 @@ switch (cmd) {
         variant: typeof flags.variant === 'string' ? flags.variant : null,
         parent: flags.parent ? Number(flags.parent) : ad.versions.at(-1)?.v ?? null,
         summary: typeof flags.summary === 'string' ? flags.summary : '',
+        qa: qaSummary(adId),
         status: 'review',
         notes: [],
         created: S.now(),
@@ -190,6 +244,175 @@ switch (cmd) {
     break;
   }
 
+  case 'note': {
+    const [adId, v, ...text] = pos;
+    let added = false;
+    S.mutateAd(adId, (ad) => {
+      const ver = ad.versions.find((x) => x.v === Number(v)) || die('version not found');
+      ver.notes = ver.notes || [];
+      if (flags.ref && ver.notes.some((n) => n.ref === flags.ref)) return; // already pulled
+      ver.notes.push({
+        id: S.id('n-'), t: Number(flags.t) || 0, end: null, kind: typeof flags.kind === 'string' ? flags.kind : 'other',
+        text: text.join(' '), status: 'open', at: S.now(),
+        author: typeof flags.author === 'string' ? flags.author : null,
+        ref: typeof flags.ref === 'string' ? flags.ref : null,
+      });
+      added = true;
+    });
+    out(added ? 'added' : 'skipped (already there)');
+    break;
+  }
+
+  case 'frameio': {
+    const [adId, v, url] = pos;
+    if (!/^https:\/\//.test(url || '')) die('url must start with https://');
+    S.mutateAd(adId, (ad) => {
+      const ver = ad.versions.find((x) => x.v === Number(v)) || die('version not found');
+      ver.frameio = url;
+      ver.signoff = { ...(ver.signoff || {}), status: 'waiting', at: S.now() };
+      S.log(ad, 'claude', `v${ver.v} is on Frame.io for sign-off`);
+    });
+    out('ok');
+    break;
+  }
+
+  case 'rules-new':
+  case 'rules-shared': {
+    // Only rules this editor learned: imported team rules ([from: ...]) are not re-shared.
+    const { f, set } = sharedSet();
+    const fresh = S.PROCESS_IDS.map((p) => [p, S.ruleLines(S.readText(S.myRulesFile(p)))
+      .filter((l) => !/\[from: /.test(l) && !set.has(S.ruleCore(l)))]).filter(([, ls]) => ls.length);
+    if (cmd === 'rules-new') {
+      out(fresh.length ? fresh.map(([p, ls]) => `## ${p}\n${ls.join('\n')}`).join('\n\n') : '(nothing new)');
+    } else {
+      fresh.forEach(([, ls]) => ls.forEach((l) => set.add(S.ruleCore(l))));
+      fs.writeFileSync(f, [...set].join('\n') + '\n');
+      out('ok');
+    }
+    break;
+  }
+
+  case 'phone': {
+    const key = fs.readFileSync(path.join(S.HOME, '.access-key'), 'utf8').trim();
+    out([
+      `Access key: ${key}`,
+      'Same Wi-Fi: restart the board with EDIT_ROOM_BIND=0.0.0.0, it prints the phone link.',
+      `Anywhere: cloudflared tunnel --url http://localhost:${process.env.EDIT_ROOM_PORT || 4747}`,
+      `  then open https://<the-trycloudflare-address>/?k=${key} on the phone.`,
+    ].join('\n'));
+    break;
+  }
+
+  case 'locks': {
+    const [adId, file] = pos;
+    const locks = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(locks)) die('locks.json must be an array');
+    S.mutateAd(adId, (ad) => {
+      const old = new Map((ad.locks || []).map((l) => [l.id, l]));
+      ad.locks = locks.map((l) => {
+        if (!LOCK_KINDS.includes(l.kind)) die(`lock kind must be one of ${LOCK_KINDS.join(', ')}`);
+        const prev = old.get(l.id);
+        return {
+          id: l.id || S.slug(l.kind + '-' + (l.name || '')),
+          kind: l.kind,
+          name: l.name || l.kind,
+          text: l.text || '', // the exact paragraph pasted into every prompt
+          voice: l.kind === 'character' ? l.voice || '' : undefined,
+          image: l.image ? rel(adId, l.image) : null,
+          angles: (l.angles || []).map((a) => ({ path: rel(adId, a.path || a), label: a.label || '' })),
+          alternatives: (l.alternatives || []).map((a) => rel(adId, a)),
+          status: prev?.status === 'approved' && !l.changed ? 'approved' : 'pending',
+          comments: prev?.comments || [],
+        };
+      });
+      if (ad.stage === 'brief') ad.stage = 'locks';
+      S.log(ad, 'claude', `Locks ready: ${ad.locks.map((l) => l.name).join(', ')}`);
+    });
+    out('ok');
+    break;
+  }
+
+  case 'lock': {
+    const [adId, lockId] = pos;
+    S.mutateAd(adId, (ad) => {
+      const lock = (ad.locks || []).find((l) => l.id === lockId) || die('lock not found');
+      if (typeof flags.image === 'string') {
+        lock.history = lock.history || [];
+        if (lock.image) lock.history.push(lock.image);
+        lock.image = rel(adId, flags.image);
+      }
+      if (typeof flags.alts === 'string') lock.alternatives = flags.alts.split(',').map((x) => rel(adId, x.trim()));
+      if (typeof flags.angles === 'string')
+        lock.angles = flags.angles.split(',').map((x) => ({ path: rel(adId, x.trim()), label: '' }));
+      if (typeof flags.text === 'string') lock.text = flags.text;
+      if (typeof flags.voice === 'string') lock.voice = flags.voice;
+      lock.status = 'pending';
+      (lock.comments || []).forEach((c) => (c.resolved = true));
+    });
+    out('ok');
+    break;
+  }
+
+  case 'quote': {
+    const [adId, jobId] = pos;
+    const usd = Number(flags.usd);
+    if (!(usd >= 0)) die('--usd required');
+    if (typeof flags.what !== 'string') die('--what required');
+    const job = S.getJob(jobId) || die('job not found');
+    job.status = 'waiting';
+    S.saveJob(job);
+    S.mutateAd(adId, (ad) => {
+      ad.quote = { jobId, usd: Math.round(usd * 100) / 100, what: flags.what, at: S.now() };
+      S.log(ad, 'claude', `Needs your OK to spend $${ad.quote.usd}: ${flags.what}`);
+    });
+    out('Waiting for the editor to approve on the board. Stop work on this job and go back to listening.');
+    break;
+  }
+
+  case 'spend': {
+    const [adId] = pos;
+    const usd = Number(flags.usd);
+    if (!(usd >= 0)) die('--usd required');
+    let total;
+    S.mutateAd(adId, (ad) => {
+      ad.spend = ad.spend || [];
+      ad.spend.push({ usd, what: typeof flags.what === 'string' ? flags.what : '', at: S.now() });
+      total = ad.spend.reduce((n, x) => n + x.usd, 0);
+    });
+    out({ spentOnThisAd: Math.round(total * 100) / 100 });
+    break;
+  }
+
+  case 'rules': {
+    const procs = pos.length ? pos : S.PROCESS_IDS;
+    const parts = [];
+    for (const p of procs) {
+      S.safeProcess(p);
+      const house = S.ruleLines(S.readText(S.houseRulesFile(p)));
+      const mine = S.ruleLines(S.readText(S.myRulesFile(p)));
+      if (!house.length && !mine.length) continue;
+      parts.push(`## ${p}\n### house\n${house.join('\n') || '(none)'}\n### mine (wins over house)\n${mine.join('\n') || '(none)'}`);
+    }
+    out(parts.join('\n\n') || '(no rules yet)');
+    break;
+  }
+
+  case 'checks': {
+    const lines = S.PROCESS_IDS.flatMap((p) =>
+      S.ruleLines(S.readText(S.myRulesFile(p))).filter((l) => /\[check\]/.test(l)).map((l) => `[${p}] ${l.replace(/^- /, '')}`)
+    );
+    out(lines.join('\n') || '(no checks)');
+    break;
+  }
+
+  case 'config': {
+    const patch = {};
+    if (typeof flags.editor === 'string') patch.editor = flags.editor;
+    if (typeof flags['team-repo'] === 'string') patch.teamRepo = flags['team-repo'];
+    out({ ...S.setConfig(patch), teamDir: S.TEAM_DIR });
+    break;
+  }
+
   case 'log': {
     const [adId, ...text] = pos;
     S.mutateAd(adId, (ad) => S.log(ad, 'claude', text.join(' ')));
@@ -200,9 +423,12 @@ switch (cmd) {
   case 'learn': {
     const rule = pos.join(' ').trim();
     if (!rule) die('rule text required');
-    const line = `- [${new Date().toISOString().slice(0, 10)}] [${flags.ad || 'general'}] ${rule}` +
+    if (typeof flags.process !== 'string') die(`--process required: one of ${S.PROCESS_IDS.join(', ')}`);
+    const file = S.myRulesFile(S.safeProcess(flags.process));
+    // Proposed checks ([check?]) only become checks when the editor flips them on the Rules page.
+    const line = `- [${new Date().toISOString().slice(0, 10)}] [${flags.ad || 'general'}]${flags.check ? ' [check?]' : ''} ${rule}` +
       (typeof flags.because === 'string' ? ` (because: ${flags.because})` : '') + '\n';
-    fs.appendFileSync(path.join(S.dirs.rules, 'learned.md'), line);
+    fs.appendFileSync(file, line);
     out('ok');
     break;
   }
@@ -217,7 +443,7 @@ switch (cmd) {
     S.saveJob(job);
     // A revise job must answer every note. Anything left unanswered goes back to
     // open (red) on the board so the editor sees it, rather than sitting "with Claude".
-    if (job.type === 'revise') {
+    if (job.type === 'revise' && job.adId) {
       const ids = new Set((job.payload.notes || []).map((n) => n.id));
       let reopened = 0;
       S.mutateAd(job.adId, (ad) => {
@@ -229,13 +455,13 @@ switch (cmd) {
       });
       if (reopened) console.error(`er: ${reopened} note(s) had no reply and were reopened. Reply to every note.`);
     }
-    if (cmd === 'fail')
+    if (cmd === 'fail' && job.adId)
       S.mutateAd(job.adId, (ad) => S.log(ad, 'claude', `Job ${job.type} failed: ${job.error || ''}`));
     out('ok');
     break;
   }
 
   default:
-    out(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    out(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 35).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     process.exit(cmd ? 1 : 0);
 }

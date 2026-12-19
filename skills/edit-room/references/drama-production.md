@@ -1,42 +1,99 @@
-# Producing the shots: look, cast, frames, clips
+# Producing a drama ad: locks, frames, clips, cut
 
-This is how storyboard frames and clips get made for a drama ad. It follows Tatsuki's AI
-Drama Kit. If the editor has the kit folder (set `EDIT_ROOM_KIT` to its path), use its
-scripts (`generate_clips.py`, `build_edit.py`, `contact_sheet.sh`) instead of rewriting them.
+How the pictures and clips get made. The rules (what good looks like) live in the plugin's
+`learnings/<process>/house.md` plus the editor's own rules; read them with `er rules <process>`.
+This file is the procedure.
 
-## Stack
-- **Stills (frames, cast, sets):** Gemini image models through `GEMINI_API_KEY`
-  (`gemini-2.5-flash-image` or newer).
-- **Video:** Seedance 2.5 on kie.ai through `KIE_API_KEY`. About 28 credits per second at 480p.
-  Budget roughly $18 to $30 per 3-minute ad. Check the balance before a full batch and tell
-  the editor the estimate before spending more than the brief allows.
-- **Edit:** ffmpeg. **Transcripts:** faster-whisper with `word_timestamps=True` (decode to
-  16k mono WAV with ffmpeg first; passing an mp4 directly fails on some `av` versions).
+## Stack: everything on Revana
 
-## Order (don't skip ahead)
-1. **Look lock.** Pull the reference ad's frames (yt-dlp + ffmpeg if it's a link) and
-   describe the photographic look in words: era, diffusion, blacks, contrast, colour cast,
-   grain, lens, depth of field. Test it on 2 or 3 stills before anything else. Put the agreed
-   look sentence in `ad.json`'s log so every later job reuses it word for word.
-2. **Cast and sets.** Two options per character from text, editor picks (post them as
-   frame alternatives in a "Cast" scene so the editor picks on the board). Then character
-   sheets (front, 3/4, full body on grey) from the chosen portrait. One empty set per
-   location.
-3. **Key frames.** One per shot, in the look, the actual composition. These are the
-   storyboard. The approved frame becomes the first-frame reference for that shot's clip.
-4. **Clips.** One clip per approved frame. Every prompt has the same HEAD (look sentence,
-   location, characters by reference image, product line or `NO PRODUCT`, voices,
-   "each line said ONCE", no readable text), then the timed shot, then the same TAIL.
-   - Attach the product reference only to clips where the product is on screen.
-   - About 10 words of dialogue per shot at most.
-   - Mirror scenes share identical shot descriptions.
-   - Repeat wardrobe in every clip of a scene.
-   - Fire one short test clip first (the opener), check look and face, then the rest in parallel.
-5. **QA each clip.** Contact sheet + Whisper transcript against the intended line.
-6. **Inserts.** Anything readable (texts, emails, engraving, packaging) is a separate still
-   rendered legibly, cut in with a slow push-in.
+One key, one balance, through the Revana connector (MCP). No API keys in files.
 
-## Identity
-Once a face is chosen, every later image of that person uses the chosen still as the
-reference. Text-only regeneration drifts identity. If a model keeps adding a person to an
-empty set, re-roll with a different model rather than fighting the prompt.
+- **Stills** (look tests, cast, character sheets, set plates, storyboard frames, inserts):
+  `nano-banana-pro` by default. It takes up to 14 reference images, which is what keeps faces
+  and sets consistent. Alternatives when a still won't come right: `seedream-5.5`,
+  `gpt-image-2` (best for legible text on inserts), `muse-image-2.0`. Product cut-outs:
+  `recraft-remove-background`. Upscale a keeper: `nano-banana-3-upscale`.
+- **Video:** `seedance-2.5` by default. Make a 480p draft first (`draft: true`); when it's
+  right, render it at 1080p with `draft_id`. `muse-video-2` is the alternative.
+  `list_models` shows what's current; models change often.
+- **Flow for anything paid:** `get_quote` → check against what the editor approved →
+  `generate_video` (images too, with an image model id) with a fresh `idempotency_key`
+  (reuse it on a retry, never make a second one). Many at once: `quote_video_batch` then
+  `generate_video_batch`, and wait with `get_videos`. Download with `get_video_link` into the
+  ad folder (`frames/`, `clips/`). Reference images are passed as https links: upload local
+  files with `upload_file` (links last 14 days, so re-upload for a later job).
+- **Edit:** ffmpeg plus `room/tools/assemble.py` (sync) and `room/tools/qa.py` (checks).
+  **Transcripts:** faster-whisper with word timestamps (`pip install faster-whisper`).
+
+### Spending
+- Stills: spend up to the ad's `budget.stills` (set on the board, default $3) without
+  asking. Record every spend with `er spend <adId> --usd <n> --what "<what>"`.
+- Video, and stills past that budget: quote first, then
+  `er quote <adId> <jobId> --usd <n> --what "21 clips, Seedance 2.5 1080p"`, and stop work
+  on that job. The editor approves or declines on the board (phone included); the job comes
+  back with `payload.spend.approvedUsd` or `payload.spend.declined`. Stay within the approved
+  amount; if re-rolls would push past it, quote again.
+- If `get_balance` is too low for an approved job, fail it: "Revana balance is $X, this needs
+  $Y. Top up, then Retry." Never buy credits.
+
+## 1. Locks (job `locks`)
+
+Nothing is drawn for the storyboard until these are approved.
+
+1. **Look.** If the brief points at a reference ad, pull frames from it (yt-dlp + ffmpeg)
+   and describe its photographic look in one paragraph. Render 2 or 3 test stills in it.
+2. **Characters.** Per character: two portrait options from text (the editor picks on the
+   board), then a character sheet from the chosen portrait in one pass, plus the Character
+   Bible paragraph and the voice sentence.
+3. **Sets.** Per location: the empty master plate, then angle plates A/B/C/D made from the
+   master plus cast and product sheets, all sharing one SET paragraph.
+4. **Product.** Real product image (cut out if needed) and the one-sentence size line.
+
+Post them with `er locks <adId> locks.json`:
+
+```json
+[
+  { "id": "look", "kind": "look", "name": "Look", "text": "Shot on 35mm film, early-2000s...",
+    "image": "frames/look-1.png", "alternatives": ["frames/look-2.png"] },
+  { "id": "char-maya", "kind": "character", "name": "Maya",
+    "text": "Maya, 34, olive skin, shoulder-length dark hair, tired eyes; grey hoodie, gold studs.",
+    "voice": "A warm, slightly husky woman in her thirties, Australian accent, speaks softly and quickly when upset.",
+    "image": "frames/maya-sheet.png", "alternatives": ["frames/maya-b.png"] },
+  { "id": "set-kitchen", "kind": "set", "name": "Kitchen",
+    "text": "SET: small rental kitchen at night. Sink under the window on the back wall...",
+    "image": "frames/kitchen-master.png",
+    "angles": [{ "path": "frames/kitchen-A.png", "label": "A: Maya single" }] },
+  { "id": "product", "kind": "product", "name": "Product",
+    "text": "A 30ml amber dropper bottle, as tall as a phone is wide, white label 'Ziella'.",
+    "image": "frames/product.png" }
+]
+```
+
+`reroll_locks`: re-render each listed lock applying its comments, then
+`er lock <adId> <lockId> --image frames/new.png [--text ...] [--voice ...]`. The editor may
+have edited a lock's text or voice on the board; those edits are the truth.
+
+## 2. Storyboard (job `storyboard`)
+
+One key frame per shot, 9:16, rendered from the locks: the set's angle plate plus the
+character sheets as references, the look paragraph and Character Bible lines in the prompt.
+Where a composition is uncertain, render 2 or 3 and pass the extras as `alternatives`.
+
+## 3. Clips and first cut (job `build_cut`)
+
+1. Write every clip prompt in the block grammar (`er rules clips`). The approved frame is the
+   first-frame reference. Paste the look paragraph, Character Bible lines, voice sentences and
+   the SET paragraph word for word.
+2. Quote the whole batch (drafts or finals, say which), `er quote`, stop. On approval: the
+   opener first, check it, then the rest as one batch.
+3. Speech check every clip with `qa.py clip`. Re-roll at most twice; two-strike law after that.
+4. Assemble with `assemble.py` (edl.json), mix music and SFX on top, captions, end card.
+5. `qa.py final`, watch it, then `er version ... --qa`.
+
+Inserts (texts, emails, packaging) are separate stills rendered legibly (`gpt-image-2`) and
+cut in with a slow push-in.
+
+## Later
+
+VidLab may replace Revana for some generation. If an editor has it connected and Tatsuki
+says to use it, the same flow applies: quote, approval on the board, then generate.

@@ -1,6 +1,6 @@
 # What's worth taking: source breakdown (19 Dec 2026)
 
-Read only. Nothing below has been applied to Edit Room yet. Pick what goes in.
+Applied in v0.2: top picks 1 to 5 (prompt grammar, locks gate, sample-exact assembly, notes to checks as opt-in, speech QC) plus the delivered-file checks from 6. The rest is still a menu.
 
 Sources:
 1. **phantom-studio** (github.com/peppygalaxy6000/phantom-studio), sent to editors in #video-editor-gc on 8 Dec. MIT.
