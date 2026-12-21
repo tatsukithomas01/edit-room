@@ -69,6 +69,12 @@ dot in the top right of the board goes green when Claude is listening.
    `Space` plays and pauses. Arrow keys step a frame (hold Shift for a second).
 6. **Approve** the version, tick variants, or **Send for sign-off**.
 
+### Try it free first
+
+`/edit-room demo` builds a sample ad from placeholder footage (colour cards and a tone). Click
+through every screen, approve the pretend spend request, leave notes. Nothing is generated on
+Revana and nothing is charged. Delete the demo ad's folder in `~/EditRoom/ads` when you're done.
+
 ### On your phone
 
 Ask Claude for the phone link (`er phone`). Same Wi-Fi: start the board with
