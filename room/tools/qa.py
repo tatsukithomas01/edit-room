@@ -20,6 +20,7 @@
 Shared options:
   --words words.json   reuse a transcript ([{"word","start","end"}, ...]) instead of running Whisper
   --model small        faster-whisper model (default small)
+  --lang en            spoken language (default en)
 
 Exit 0 = pass (warnings allowed), 1 = fail, 2 = nothing could be checked (e.g. no Whisper
 for a clip check). The report JSON is printed and, for `final`, written next to the render
@@ -86,7 +87,8 @@ def transcribe(path, opt):
     # Decode first: passing an mp4 straight to faster-whisper fails on some av versions.
     sh(['ffmpeg', '-y', '-v', 'error', '-i', path, '-vn', '-ac', '1', '-ar', '16000', wav])
     model = WhisperModel(opt.get('model') if isinstance(opt.get('model'), str) else 'small', compute_type='int8')
-    segs, _ = model.transcribe(wav, word_timestamps=True, language='en', vad_filter=True)
+    segs, _ = model.transcribe(wav, word_timestamps=True,
+                               language=opt.get('lang') if isinstance(opt.get('lang'), str) else 'en', vad_filter=True)
     out = [{'word': w.word.strip(), 'start': w.start, 'end': w.end} for s in segs for w in (s.words or [])]
     os.remove(wav)
     return out

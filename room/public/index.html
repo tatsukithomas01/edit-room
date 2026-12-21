@@ -341,7 +341,9 @@ function renderBoard() {
 }
 
 // ---------------- ad ----------------
-function activeJob() { return cur.jobs.filter((j) => j.status === 'queued' || j.status === 'working').at(-1); }
+function activeJob() { return cur.jobs.filter((j) => (j.status === 'queued' || j.status === 'working') && j.type !== 'learn').at(-1); }
+// Claude checks in with every command. Working + silent for 20 minutes = the session probably closed.
+function stalled(job) { return job?.status === 'working' && (!S.claudeSeen || Date.now() - new Date(S.claudeSeen) > 20 * 60 * 1000); }
 function lastFailed() { const j = cur.jobs.at(-1); return j && j.status === 'failed' ? j : null; }
 const JOBNAMES = { locks: 'making the locks (look, cast, voices, sets, product)', reroll_locks: 'changing the locks', signoff: 'sending it to Frame.io for sign-off', storyboard: 'building the storyboard', reroll_frames: 're-rolling frames', build_cut: 'building the first cut', revise: 'working through your notes', variants: 'making variants', learn: 'saving what it learned', pull_comments: 'pulling Frame.io comments', share_rules: 'sharing your rules with the team' };
 
@@ -368,6 +370,7 @@ function renderAd(first) {
       <button class="primary small" onclick="act({action:'approveQuote'})">Approve $${Number(ad.quote.usd).toFixed(2)}</button>
       <button class="small" onclick="act({action:'declineQuote'})">Decline</button></div>` : ''}
     ${job ? `<div class="banner claude working">● Claude is ${JOBNAMES[job.type] || job.type} (${job.status === 'queued' ? 'queued' : 'working'}, ${ago(job.created)})</div>` : ''}
+    ${stalled(job) ? `<div class="banner fail">Claude has gone quiet on this job. If its window was closed, put the job back and run /edit-room again. <div class="spacer"></div><button class="small" onclick="api('/api/jobs/${job.id}/requeue',{}).then(refresh).catch(e=>toast(e.message))">Put it back in the queue</button></div>` : ''}
     ${!job && failed ? `<div class="banner fail">✕ Last job (${esc(failed.type)}) failed: ${esc(failed.error || 'no detail')} <div class="spacer"></div><button class="small" onclick="retry('${failed.id}')">Retry</button></div>` : ''}
     <div class="tabs">
       ${['locks', 'storyboard', 'review', 'brief', 'log'].map((t) => `<a href="javascript:void 0" class="${ui.tab === t ? 'on' : ''}" onclick="ui.tab='${t}';renderAd(false)">${{ locks: `Locks${ad.locks?.length ? ` (${ad.locks.filter((l) => l.status === 'approved').length}/${ad.locks.length})` : ''}`, storyboard: 'Storyboard', review: `Review${ad.versions.length ? ` (${ad.versions.length})` : ''}`, brief: 'Brief', log: 'Log' }[t]}</a>`).join('')}

@@ -24,12 +24,26 @@ const TOKEN_FILE = path.join(S.HOME, '.access-key');
 if (!fs.existsSync(TOKEN_FILE)) fs.writeFileSync(TOKEN_FILE, crypto.randomBytes(18).toString('base64url'), { mode: 0o600 });
 const TOKEN = fs.readFileSync(TOKEN_FILE, 'utf8').trim();
 
+const hostName = (h) => String(h || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
+const LOCAL_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
+// "Local" = this computer's own browser: loopback socket, no tunnel headers, and
+// addressed as localhost. A tunnel (cloudflared, ngrok, anything else) connects from
+// loopback too, but arrives under its own hostname, so it needs the access key. The
+// hostname test also stops DNS rebinding (a web page pointing its own domain at 127.0.0.1).
 function isLocal(req) {
   const ip = req.socket.remoteAddress || '';
   const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-  // Tunnels (cloudflared, ngrok) connect from localhost but add forwarding headers.
   const forwarded = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['forwarded'];
-  return loopback && !forwarded;
+  return loopback && !forwarded && LOCAL_NAMES.has(hostName(req.headers.host));
+}
+// Changes must come from the board itself: JSON only (a plain web form can't send that
+// without the browser asking first) and, when the browser says where the request came
+// from, the same address the board is served on. Stops other sites clicking our buttons.
+function sameSite(req) {
+  if (!/^application\/json/i.test(req.headers['content-type'] || '')) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true; // not a browser (curl, tests)
+  try { return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase(); } catch { return false; }
 }
 const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 function cookieKey(req) {
@@ -259,6 +273,7 @@ function act(adId, body) {
         const pending = ad.scenes.flatMap((s) => s.frames).filter((f) => f.status !== 'approved');
         if (pending.length && !body.force)
           throw new Error(`${pending.length} frame(s) not approved yet`);
+        if ((ad.locks || []).length && !ad.locksApproved) throw new Error('Approve the locks first (Locks tab)');
         ad.stage = 'cut';
         job = S.enqueue(ad.id, 'build_cut', { level: ad.level });
         S.log(ad, 'editor', 'Approved the storyboard, first cut requested');
@@ -446,6 +461,8 @@ const server = http.createServer(async (req, res) => {
         return send(res, 401, '<h2 style="font-family:sans-serif">Edit Room: open the link with the access key from Claude.</h2>', 'text/html');
     }
 
+    if (req.method !== 'GET' && !sameSite(req)) return send(res, 403, { error: 'forbidden' });
+
     if (req.method === 'GET' && (p === '/' || p === '/index.html'))
       return serveFile(req, res, path.join(PUBLIC, 'index.html'));
 
@@ -484,6 +501,14 @@ const server = http.createServer(async (req, res) => {
       if (!job || job.status !== 'failed') return send(res, 400, { error: 'only failed jobs retry' });
       job.status = 'queued';
       job.error = null;
+      return send(res, 200, { job: S.saveJob(job) });
+    }
+
+    // A job stuck on "working" because the Claude session closed mid-job goes back in the queue.
+    if ((m = /^\/api\/jobs\/([a-z0-9-]+)\/requeue$/.exec(p)) && req.method === 'POST') {
+      const job = S.getJob(m[1]);
+      if (!job || job.status !== 'working') return send(res, 400, { error: 'only a job in progress can be put back' });
+      job.status = 'queued';
       return send(res, 200, { job: S.saveJob(job) });
     }
 

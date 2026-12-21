@@ -34,13 +34,15 @@ is set.
    `curl -s localhost:4747/api/state >/dev/null || (nohup node "$ROOM/server.mjs" > ~/EditRoom/server.log 2>&1 &)`.
    Give the editor the link: http://localhost:4747. For their phone, run `er phone` and pass
    on what it says (same Wi-Fi, or a Cloudflare tunnel from anywhere).
-5. **Listen.** Run `er next --wait 540` **in the background** (Bash `run_in_background: true`).
+5. **Pick up anything left behind:** `er jobs`. A job still marked `working` is from a
+   session that closed mid-job: `er requeue <jobId>` and it comes back through the queue.
+6. **Listen.** Run `er next --wait 540` **in the background** (Bash `run_in_background: true`).
    It blocks until the editor sends something, then exits and prints the job. You're
    re-invoked when it exits:
    - exit 0: a job. Do it (below), then start listening again.
    - exit 3: nothing in 9 minutes. Start listening again. Say nothing to the editor.
    Keep this loop going until the editor says stop. Don't poll with sleep.
-6. While a job runs, tell the editor in one line what you're doing ("Building the
+7. While a job runs, tell the editor in one line what you're doing ("Building the
    storyboard for Ziella 3 AM, 8 scenes"). When it's done, one line on what changed.
    Detail goes on the board, not in chat.
 
@@ -67,7 +69,10 @@ them with `er spend`. Video always needs approval, as do stills past the budget:
 `er quote <adId> <jobId> --usd 12.40 --what "21 clips, Seedance 2.5, 480p drafts"`, then
 **stop working on that job** (don't call `er done`) and go back to listening. The editor
 approves on the board and the job comes back to you. Record what you actually spent with
-`er spend`.
+`er spend`. If it comes back `declined` and the job can't be done without spending (a first
+cut, a regen note), `er fail` it with what the editor can do instead ("Declined the $6.40 for
+clips. Approve it, or cut shots from the storyboard to bring it down"). One approval request
+per ad at a time.
 
 ## Jobs
 

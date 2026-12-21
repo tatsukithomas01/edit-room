@@ -192,12 +192,37 @@ export function createAd({ title, client = '', brief = '', briefUrl = '', level 
   return saveAd(ad);
 }
 
+// The board and Claude both change ad.json. Read-change-write happens under a lock
+// file so a note added on the board is never lost to Claude saving at the same moment.
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 export function mutateAd(adId, fn) {
-  const ad = getAd(adId);
-  if (!ad) throw new Error('ad not found: ' + adId);
-  const out = fn(ad) ?? ad;
-  return saveAd(out);
+  const lock = adFile(safeAdId(adId)) + '.lock';
+  for (let i = 0; ; i++) {
+    try {
+      fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+      held = lock;
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw new Error('ad not found: ' + adId);
+      // A lock older than 10 s is left over from a crash.
+      try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) fs.rmSync(lock, { force: true }); } catch {}
+      if (i > 400) throw new Error('ad is busy, try again');
+      pause(25);
+    }
+  }
+  try {
+    const ad = getAd(adId);
+    if (!ad) throw new Error('ad not found: ' + adId);
+    const out = fn(ad) ?? ad;
+    return saveAd(out);
+  } finally {
+    fs.rmSync(lock, { force: true });
+    held = null;
+  }
 }
+// If the process exits mid-change (er's die()), don't leave the lock behind.
+let held = null;
+process.on('exit', () => held && fs.rmSync(held, { force: true }));
 
 export function log(ad, who, text) {
   ad.log = ad.log || [];
@@ -266,5 +291,6 @@ export function claimNext() {
 }
 
 // queued | working | waiting (Claude asked the editor to approve a spend) | done | failed
+// "learn" runs after approval and changes nothing on the ad, so it doesn't hold the card.
 export const busyAdIds = () =>
-  new Set(listJobs().filter((j) => j.status === 'queued' || j.status === 'working').map((j) => j.adId));
+  new Set(listJobs().filter((j) => (j.status === 'queued' || j.status === 'working') && j.type !== 'learn').map((j) => j.adId));

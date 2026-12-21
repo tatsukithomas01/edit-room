@@ -23,6 +23,8 @@
 //   er rules-shared                           mark them shared
 //   er config [--editor "Maven"] [--team-repo owner/edit-room]
 //   er phone                                  print phone links (Wi-Fi and tunnel)
+//   er jobs                                   jobs not finished (run at session start)
+//   er requeue <jobId>                        put a job left "working" by a closed session back in the queue
 //   er done <jobId> [--message "..."]
 //   er fail <jobId> --error "..."
 //
@@ -64,6 +66,7 @@ const rel = (adId, p) => {
 const PING = path.join(S.HOME, '.claude-listening');
 const ping = () => fs.writeFileSync(PING, new Date().toISOString());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+ping(); // every command is a sign of life: the board uses it to spot a session that died mid-job
 
 function thumbFor(adId, file) {
   const thumb = file.replace(/\.[^.]+$/, '') + '.thumb.jpg';
@@ -359,6 +362,8 @@ switch (cmd) {
     if (!(usd >= 0)) die('--usd required');
     if (typeof flags.what !== 'string') die('--what required');
     const job = S.getJob(jobId) || die('job not found');
+    const open = S.getAd(adId)?.quote;
+    if (open && open.jobId !== jobId) die(`this ad is already waiting on an approval ($${open.usd}: ${open.what}). Wait for the editor.`);
     job.status = 'waiting';
     S.saveJob(job);
     S.mutateAd(adId, (ad) => {
@@ -413,6 +418,21 @@ switch (cmd) {
     break;
   }
 
+  case 'jobs': {
+    out(S.listJobs().filter((j) => !['done', 'failed'].includes(j.status))
+      .map((j) => ({ id: j.id, ad: j.adId, type: j.type, status: j.status, started: j.started || null })));
+    break;
+  }
+
+  case 'requeue': {
+    const job = S.getJob(pos[0]) || die('job not found');
+    if (job.status !== 'working') die('only a job marked working can be requeued');
+    job.status = 'queued';
+    S.saveJob(job);
+    out('ok');
+    break;
+  }
+
   case 'log': {
     const [adId, ...text] = pos;
     S.mutateAd(adId, (ad) => S.log(ad, 'claude', text.join(' ')));
@@ -462,6 +482,6 @@ switch (cmd) {
   }
 
   default:
-    out(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 35).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    out(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 38).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     process.exit(cmd ? 1 : 0);
 }
