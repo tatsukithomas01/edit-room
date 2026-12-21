@@ -8,7 +8,6 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { execFile } from 'node:child_process';
 import * as S from './lib/store.mjs';
 
 const PORT = Number(process.env.EDIT_ROOM_PORT || 4747);
@@ -163,6 +162,7 @@ function state() {
     home: S.HOME,
     ads: S.listAds().map((a) => summary(a, busy, failed)),
     jobs: jobs.slice(-50),
+    models: S.getModels(),
     claudeSeen: lastClaudePing(),
   };
 }
@@ -185,10 +185,13 @@ function rulesState() {
   const sharedFile = path.join(S.dirs.rules, '.shared');
   const shared = new Set(S.readText(sharedFile).split('\n'));
   let unshared = 0;
+  let unsharedText = '';
   const processes = S.PROCESSES.map(([id, label, desc]) => {
     const mineText = S.readText(S.myRulesFile(id));
     const mine = S.ruleLines(mineText);
-    unshared += mine.filter((l) => !shared.has(S.ruleCore(l)) && !/\[from: /.test(l)).length;
+    const fresh = mine.filter((l) => !shared.has(S.ruleCore(l)) && !/\[from: /.test(l));
+    unshared += fresh.length;
+    if (fresh.length) unsharedText += `${label} (${id})\n${fresh.map((l) => l.replace(/\s*\[check\??\]/, '')).join('\n')}\n\n`;
     const have = new Set(mine.map(S.ruleCore));
     const dir = S.teamSubmissionsDir(id);
     const team = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
@@ -202,8 +205,8 @@ function rulesState() {
   });
   return {
     editor: cfg.editor || '',
-    teamCopy: fs.existsSync(path.join(S.TEAM_DIR, '.git')),
     unshared,
+    unsharedText,
     processes,
     gold: S.ruleLines(S.readText(path.join(S.dirs.rules, 'gold.md'))),
   };
@@ -400,6 +403,9 @@ function act(adId, body) {
         ad.quote = null;
         break;
       }
+      case 'setModels':
+        ad.models = { video: String(body.video ?? ad.models?.video ?? '').slice(0, 60), stills: String(body.stills ?? ad.models?.stills ?? '').slice(0, 60) };
+        break;
       case 'setBudget':
         ad.budget = { ...(ad.budget || {}), stills: Math.max(0, Number(body.stills) || 0) };
         break;
@@ -512,15 +518,19 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { job: S.saveJob(job) });
     }
 
-    if (p === '/api/rules/share' && req.method === 'POST') {
-      if (S.listJobs().some((j) => j.type === 'share_rules' && ['queued', 'working'].includes(j.status)))
-        return send(res, 400, { error: 'Already sharing, give Claude a minute' });
-      return send(res, 200, { job: S.enqueue(null, 'share_rules', {}) });
+    // "Copy my new rules" on the Rules page: once copied, they count as shared.
+    if (p === '/api/rules/shared' && req.method === 'POST') {
+      const f = path.join(S.dirs.rules, '.shared');
+      const set = new Set(S.readText(f).split('\n').filter(Boolean));
+      for (const [id] of S.PROCESSES)
+        S.ruleLines(S.readText(S.myRulesFile(id))).filter((l) => !/\[from: /.test(l)).forEach((l) => set.add(S.ruleCore(l)));
+      fs.writeFileSync(f, [...set].join('\n') + '\n');
+      return send(res, 200, rulesState());
     }
 
     if (p === '/api/rules' && req.method === 'GET') return send(res, 200, rulesState());
 
-    if ((m = /^\/api\/rules\/([a-z-]+)(?:\/(import|check))?$/.exec(p)) && req.method === 'POST' && m[1] !== 'share') {
+    if ((m = /^\/api\/rules\/([a-z-]+)(?:\/(import|check))?$/.exec(p)) && req.method === 'POST' && m[1] !== 'shared') {
       const proc = S.safeProcess(m[1]);
       const file = S.myRulesFile(proc);
       const b = await readBody(req);
@@ -551,13 +561,6 @@ const server = http.createServer(async (req, res) => {
       const patch = {};
       if (typeof b.editor === 'string') patch.editor = b.editor.trim().slice(0, 40);
       return send(res, 200, S.setConfig(patch));
-    }
-
-    if (p === '/api/team/pull' && req.method === 'POST') {
-      if (!fs.existsSync(path.join(S.TEAM_DIR, '.git')))
-        return send(res, 400, { error: 'No team copy yet. Share your rules once (or ask Claude to set it up) and it appears.' });
-      await new Promise((ok) => execFile('git', ['-C', S.TEAM_DIR, 'pull', '--ff-only', '-q'], { timeout: 30000 }, () => ok()));
-      return send(res, 200, rulesState());
     }
 
     if (p === '/api/hooks') {

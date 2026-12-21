@@ -1,6 +1,8 @@
 # Look & cast: house rules
 
 - Locks come before any storyboard frame or clip: the look, every character (with voice), every set, the product. The editor approves them on the Locks tab. Nothing later may contradict a lock.
+- Look example (Outty): late-90s/2000s TV drama, soft hazy diffusion glow on highlights, lifted milky blacks, low contrast, warm golden cast, telecine softness, gentle grain, long lens with faces filling the frame and backgrounds melting into soft golden bokeh. "Crisp prestige cinema" and "iPhone candid" are both wrong for that look.
+- Using an outside frame (the reference ad) as a style reference can trip content filters. Use an already-approved set frame as the style reference instead.
 - Look lock: describe the photographic look in one paragraph of words (era, diffusion, blacks, contrast, colour cast, grain, lens, depth of field), test it on 2 or 3 stills, then paste that paragraph word for word into every later image and clip prompt.
 - Cast: two options per character from text, the editor picks one. Then a character sheet (front, 3/4, full body on plain grey) made from the chosen portrait in one pass so the views cannot disagree.
 - Character Bible: one paragraph per character (age, face, hair, build, wardrobe in words), pasted word for word into every prompt that character is in.

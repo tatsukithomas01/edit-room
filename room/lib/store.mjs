@@ -7,8 +7,8 @@
 //   queue/<jobId>.json        jobs for Claude (queued -> working -> done|failed)
 //   rules/<process>.md        this editor's rules, one file per process (see PROCESSES)
 //   rules/gold.md             approved versions, kept as examples of "right"
-//   team/                     a git clone of the shared Edit Room repo (for sharing rules)
-//   config.json               { editor, teamRepo }
+//   models.json               Revana's current models, saved by Claude each session
+//   config.json               { editor }
 //   hooks.md                  hook bank used for hook-swap variants
 
 import fs from 'node:fs';
@@ -29,7 +29,6 @@ export const dirs = {
 
 // The plugin's own folder (two up from room/lib). House rules ship in learnings/.
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const TEAM_DIR = path.join(HOME, 'team');
 
 // Every rule belongs to one step of making an ad. Claude reads only the
 // processes a job touches, and editors import team rules process by process.
@@ -57,12 +56,8 @@ export function safeProcess(p) {
 export const myRulesFile = (p) => path.join(dirs.rules, safeProcess(p) + '.md');
 export const houseRulesFile = (p) => path.join(PLUGIN_ROOT, 'learnings', safeProcess(p), 'house.md');
 
-// Team submissions: from the team clone if the editor has one, else from the
-// copy that shipped with the plugin.
-export function teamSubmissionsDir(p) {
-  const fromTeam = path.join(TEAM_DIR, 'learnings', safeProcess(p), 'submitted');
-  return fs.existsSync(path.join(TEAM_DIR, '.git')) ? fromTeam : path.join(PLUGIN_ROOT, 'learnings', p, 'submitted');
-}
+// Rules other editors shared. They ship with the plugin: Tatsuki adds them to the repo.
+export const teamSubmissionsDir = (p) => path.join(PLUGIN_ROOT, 'learnings', safeProcess(p), 'submitted');
 
 export const ruleLines = (text) => String(text || '').split('\n').filter((l) => /^- /.test(l));
 // The words of a rule without its date, ad, tags or reason, for comparing.
@@ -76,9 +71,10 @@ export const ruleCore = (line) =>
 export const readText = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
 
 export function getConfig() {
-  const team = readJSON(path.join(PLUGIN_ROOT, 'team.json'), {}) || {};
-  return { teamRepo: team.repo || '', ...(readJSON(path.join(HOME, 'config.json'), {}) || {}) };
+  return readJSON(path.join(HOME, 'config.json'), {}) || {};
 }
+export const getModels = () => readJSON(path.join(HOME, 'models.json'), []) || [];
+export const setModels = (list) => writeJSON(path.join(HOME, 'models.json'), list);
 export function setConfig(patch) {
   const c = { ...getConfig(), ...patch };
   writeJSON(path.join(HOME, 'config.json'), c);
@@ -183,6 +179,7 @@ export function createAd({ title, client = '', brief = '', briefUrl = '', level 
     versions: [],
     budget: { stills: Number(stillsBudget) || 3 }, // USD Claude may spend on stills without asking
     spend: [], // { usd, what, at }
+    models: { video: '', stills: '' }, // '' = Claude recommends from Revana's live list
     quote: null, // { jobId, usd, what, at }: Claude is waiting for the editor to OK this spend
     hooks: [],
     log: [{ at: now(), who: 'editor', text: 'Ad created' }],

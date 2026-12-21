@@ -52,7 +52,14 @@ $ER next >/dev/null
 ffmpeg -v error -y -f lavfi -i testsrc2=s=540x960:r=30:d=5 -f lavfi -i "anoisesrc=d=5:c=pink:r=44100:a=0.3" -shortest -c:v libx264 -c:a aac "$A/clips/a.mp4"
 echo '{"out":"renders/v1-picture.mov","segments":[{"src":"clips/a.mp4","in":0.5,"out":3.5},{"src":"frames/s01.png","in":0,"out":1}]}' > "$A/edl.json"
 ok "assemble in sync" "$(python3 "$ROOT/room/tools/assemble.py" "$A/edl.json" | get "(d['status'], d['segments'][0]['drift_ms'])")" "('pass', 0.0)"
-ffmpeg -v error -y -i "$A/renders/v1-picture.mov" -af "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,apad,atrim=end_sample=192000" -c:v copy -c:a aac "$A/renders/v1.mp4"
+ffmpeg -v error -y -f lavfi -i "sine=f=220:d=10" "$A/audio/m.wav"
+printf '1\n00:00:00,500 --> 00:00:02,000\nHello there\n' > "$A/caps.srt"
+echo '{"out":"renders/v1.mp4","edl":"edl.json","captions":"caps.srt","music":{"src":"audio/m.wav","gain_db":-20}}' > "$A/recipe.json"
+ok "layered render" "$(python3 "$ROOT/room/tools/render.py" "$A/recipe.json" | get "d['status']")" pass
+printf '1\n00:00:00,500 --> 00:00:02,000\nHello THERE\n' > "$A/caps.srt"
+ok "caption note keeps picture and mix" "$(python3 "$ROOT/room/tools/render.py" "$A/recipe.json" | get "(d['layers']['picture'], d['layers']['mix'], d['layers']['video'][:7])")" "('reused', 'reused', 'rebuilt')"
+sed -i.bak 's/-20/-26/' "$A/recipe.json"
+ok "music note keeps picture and captions" "$(python3 "$ROOT/room/tools/render.py" "$A/recipe.json" | get "(d['layers']['picture'], d['layers']['video'], d['layers']['mix'][:7])")" "('reused', 'reused', 'rebuilt')"
 python3 "$ROOT/room/tools/qa.py" final "$A/renders/v1.mp4" >/dev/null; ok "qa passes clean file" "$?" 0
 ffmpeg -v error -y -i "$A/renders/v1.mp4" -af "adelay=1500|1500" -c:v copy -c:a aac "$A/renders/bad.mp4"
 python3 "$ROOT/room/tools/qa.py" final "$A/renders/bad.mp4" >/dev/null; ok "qa fails dead air" "$?" 1
@@ -71,6 +78,8 @@ L=$(grep -h 'check?' "$EDIT_ROOM_HOME/rules/captions-text.md")
 post /api/rules/captions-text/check "$(python3 -c "import json,sys; print(json.dumps({'line':sys.argv[1],'to':'check'}))" "$L")" >/dev/null
 ok "editor makes it a check" "$($ER checks | grep -c '\[check\]')" 1
 ok "one rule to share" "$(curl -s $B/api/rules | get "d['unshared']")" 1
+ok "copied rules count as shared" "$(post /api/rules/shared '{}' | get "d['unshared']")" 0
+ok "model pick saved" "$(act '{"action":"setModels","video":"some-model"}' | get "d['ad']['models']['video']")" some-model
 # sign-off only
 ok "no pull before sign-off" "$(act '{"action":"pullComments","v":1}' | get "'error' in d")" True
 act '{"action":"sendForSignoff","v":1,"who":"Client"}' >/dev/null; $ER next >/dev/null; J=$(working)

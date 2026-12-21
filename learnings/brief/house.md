@@ -4,3 +4,22 @@
 - Never change the script's words unless a note says to. Tightening means cutting, not rewriting.
 - The brief link is usually a Google Doc in Drive. Read it with the Google Docs or Drive connector; if neither is connected, ask on the board for the brief to be pasted into the Brief tab.
 - Use only proof that is in the brief (reviews, numbers, quotes). Never invent any.
+- Writing a script from a concept (learned on the Ziella "3 AM" drama; the winning version kept about 90% of the first draft's structure and half its dialogue). Gather first: the reference ad's full transcript (match its dialogue register and line density), the avatar's country and dialect, the product's exact copy (lid text, engraving, packaging words) and the 2 to 4 features that must be said in dialogue, and the 5 to 10 strongest customer phrases.
+- Write in the avatar's dialect from the first draft (US English for US avatars: Mom, parking lot, sidewalk; contractions and "ain't", "babe", "kiddo").
+- Say the subtext out loud. A cold viewer on mute or half-watching won't decode it. If a line only works between the lines, rewrite it so the feeling is named ("What do I even mean to you?").
+- Pick ONE central question for the whole ad. At least three characters say it or answer it (wife, mentor, the product copy), and the voiceover closes on it. Don't let two or three themes compete.
+- His failure is specific daily behaviour the avatar recognises in himself ("you come home, you grunt about your day, you eat and you're on your phone"), not poetry. Her sacrifice is a concrete list too.
+- The man is decent and oblivious, never a villain. His defence is the avatar's real belief ("I thought you already knew").
+- Failed gifts come first, and he names the failure in the avatar's words ("she thanked me like I was the delivery guy"). That sets the product apart from flowers and generic jewellery.
+- The mentor scene does the selling, in character, without naming the brand: proof, how it works, one objection with its answer, and what to buy. No aphorisms in place of the pitch.
+- At the climax, read the product's own copy in full. Never trim it for pacing.
+- Payoffs are concrete objects or memories, not thematic echoes. A strong theme belongs in a hook.
+- Ground it with specific logistics: places, deadlines, numbers ("the motel won't hold our room past six").
+- Close every conflict on screen before it pays off.
+- A rival or other threat is visual only (texts on her phone, turned face down). Never his own subplot.
+- Write performance into the line: caps for volume, "huh???", trailing "...", fillers. Clean, literary lines read flat when generated.
+- Characters. Him: decent provider, oblivious, the avatar. Her: calm and decided in the hook, allowed ONE real explosion mid-story. Mentor: older, missed his chance, already owns the product; he is the testimonial. Kid or witness: raises the stakes and gives him permission. Rival: never seen.
+- Write 4 to 6 alternative openings on day one, each feeding the same body: a ~10 second everyday moment where she's already gone and he doesn't see it, ending on her calm short line. Mine the body's theme for hooks (the Ziella winner was "You didn't ask").
+- Give the turnaround enough time to be believable (two weeks, not four days).
+- Before sending a script draft, check: one central question said 3+ times, all features spoken, one objection handled, full product copy read, right dialect, 4 to 6 openings written, every opened thread closed.
+- No compliance notes, softening or "risky claim" rewrites of the client's lines unless asked.

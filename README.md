@@ -17,6 +17,8 @@ Brief ─▶ Locks ─▶ Storyboard ─▶ OK the spend ─▶ First cut ─▶
   or change each one, and can edit the wording directly. Every frame and clip is built from
   these, so faces, rooms and voices stop drifting.
 - **Storyboard.** Approve each frame, ask for a change, or click an alternative to swap it in.
+- **Pick the model, or don't.** Choose a video and stills model per ad from Revana's current
+  list, or leave it on "Let Claude pick". Not sure? Ask Claude in the chat.
 - **You approve the spend.** Generation runs on Revana. Claude quotes before any video and
   the board asks you to OK it (one tap on your phone). Stills under the ad's small budget
   don't ask.
@@ -83,8 +85,8 @@ delivery. Claude reads only the steps a job touches.
    own rules for that step (`~/EditRoom/rules/<step>.md`).
 2. **Checks (your call).** Claude may suggest turning a rule into a check. Only you can flip
    it on the Rules page. A check must pass before Claude posts any version.
-3. **Shared.** **Share new rules with the team** opens a pull request adding yours to
-   `learnings/<step>/submitted/<you>.md` in this repo.
+3. **Shared.** **Copy new rules** on the Rules page, paste them to Tatsuki in Slack. He adds
+   the good ones to `learnings/<step>/submitted/<you>.md` in this repo. No GitHub needed.
 4. **Imported.** Other editors' rules show under each step as "From the team". Tick the ones
    you want; nobody gets a rule they didn't choose.
 5. **House.** Rules that prove themselves move into `learnings/<step>/house.md` and reach
@@ -102,8 +104,8 @@ room/server.mjs              the board server (no dependencies)
 room/public/index.html       the board
 room/bin/er.mjs              the CLI Claude uses
 room/tools/assemble.py       sample-exact assembly with per-segment sync measurement
+room/tools/render.py         layered render: a caption or music note rebuilds only that layer
 room/tools/qa.py             clip speech check and the delivered-file QA gauntlet
-team.json                    the GitHub repo rules are shared to
 ```
 
 Settings: `EDIT_ROOM_HOME` (default `~/EditRoom`), `EDIT_ROOM_PORT` (default 4747),

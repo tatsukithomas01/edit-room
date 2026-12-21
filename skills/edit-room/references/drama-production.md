@@ -8,14 +8,19 @@ This file is the procedure.
 
 One key, one balance, through the Revana connector (MCP). No API keys in files.
 
-- **Stills** (look tests, cast, character sheets, set plates, storyboard frames, inserts):
-  `nano-banana-pro` by default. It takes up to 14 reference images, which is what keeps faces
-  and sets consistent. Alternatives when a still won't come right: `seedream-5.5`,
-  `gpt-image-2` (best for legible text on inserts), `muse-image-2.0`. Product cut-outs:
-  `recraft-remove-background`. Upscale a keeper: `nano-banana-3-upscale`.
-- **Video:** `seedance-2.5` by default. Make a 480p draft first (`draft: true`); when it's
-  right, render it at 1080p with `draft_id`. `muse-video-2` is the alternative.
-  `list_models` shows what's current; models change often.
+- **Which model:** nothing is fixed, because models change every few weeks. Each session,
+  call `list_models` for video and for image, and save a short list for the board's pickers:
+  `er models models.json` with `[{ "id", "name", "kind": "video"|"image", "price": "$0.04/image" }]`
+  (the ones worth offering, not all 70). Per ad, `ad.models.video` / `ad.models.stills` is the
+  editor's pick; blank means you choose and say why in the quote.
+- **Choosing, when it's left to you.** Stills: you need a model that takes several reference
+  images (that's what holds faces and sets), one that renders legible text for inserts, and
+  a background remover for product cut-outs. Video: native dialogue audio, enough reference
+  images for the cast and set, clip length that fits the shot, and price. Where a model has a
+  cheap draft mode, draft first and render only the keeper at full resolution.
+- **When an editor asks "what should I use for this?"** in chat, check `list_models` then
+  and answer from the live list and prices, with one recommendation and why. Don't answer
+  from memory.
 - **Flow for anything paid:** `get_quote` → check against what the editor approved →
   `generate_video` (images too, with an image model id) with a fresh `idempotency_key`
   (reuse it on a retry, never make a second one). Many at once: `quote_video_batch` then
@@ -29,7 +34,7 @@ One key, one balance, through the Revana connector (MCP). No API keys in files.
 - Stills: spend up to the ad's `budget.stills` (set on the board, default $3) without
   asking. Record every spend with `er spend <adId> --usd <n> --what "<what>"`.
 - Video, and stills past that budget: quote first, then
-  `er quote <adId> <jobId> --usd <n> --what "21 clips, Seedance 2.5 1080p"`, and stop work
+  `er quote <adId> <jobId> --usd <n> --what "21 clips on <model>, 1080p (picked for native dialogue)"`, and stop work
   on that job. The editor approves or declines on the board (phone included); the job comes
   back with `payload.spend.approvedUsd` or `payload.spend.declined`. Stay within the approved
   amount; if re-rolls would push past it, quote again.
@@ -87,10 +92,10 @@ Where a composition is uncertain, render 2 or 3 and pass the extras as `alternat
 2. Quote the whole batch (drafts or finals, say which), `er quote`, stop. On approval: the
    opener first, check it, then the rest as one batch.
 3. Speech check every clip with `qa.py clip`. Re-roll at most twice; two-strike law after that.
-4. Assemble with `assemble.py` (edl.json), mix music and SFX on top, captions, end card.
+4. Render in layers with `render.py` (recipe = edl + captions + overlays + music + SFX).
 5. `qa.py final`, watch it, then `er version ... --qa`.
 
-Inserts (texts, emails, packaging) are separate stills rendered legibly (`gpt-image-2`) and
+Inserts (texts, emails, packaging) are separate stills rendered legibly (pick a model that's good at text) and
 cut in with a slow push-in.
 
 ## Later

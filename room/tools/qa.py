@@ -32,7 +32,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 
 TARGET_LUFS, LUFS_TOL, MAX_TP = -14.0, 1.0, -1.0
 
@@ -83,14 +82,18 @@ def transcribe(path, opt):
         from faster_whisper import WhisperModel
     except ImportError:
         return None
-    wav = tempfile.mktemp(suffix='.wav')
-    # Decode first: passing an mp4 straight to faster-whisper fails on some av versions.
-    sh(['ffmpeg', '-y', '-v', 'error', '-i', path, '-vn', '-ac', '1', '-ar', '16000', wav])
+    import numpy as np
+    # Decode with ffmpeg and hand Whisper raw samples. Its own file loader (PyAV) breaks
+    # across versions, on mp4 and wav alike.
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
+                         capture_output=True).stdout
+    audio = np.frombuffer(raw, dtype=np.float32)
+    if not len(audio):
+        return []
     model = WhisperModel(opt.get('model') if isinstance(opt.get('model'), str) else 'small', compute_type='int8')
-    segs, _ = model.transcribe(wav, word_timestamps=True,
+    segs, _ = model.transcribe(audio, word_timestamps=True,
                                language=opt.get('lang') if isinstance(opt.get('lang'), str) else 'en', vad_filter=True)
-    out = [{'word': w.word.strip(), 'start': w.start, 'end': w.end} for s in segs for w in (s.words or [])]
-    os.remove(wav)
+    out = [{'word': w.word.strip(), 'start': float(w.start), 'end': float(w.end)} for s in segs for w in (s.words or [])]
     return out
 
 

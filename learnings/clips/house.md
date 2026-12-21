@@ -1,6 +1,6 @@
 # Clips: house rules
 
-- Generate on Revana. Video: Seedance 2.5 by default (try a 480p draft first, then render the keeper at 1080p from the draft id); Muse Video 2 as the alternative. Always get_quote first; anything over the ad's approved budget goes to the editor with `er quote` before it is made.
+- Generate on Revana. No model is fixed here because they change constantly: use the model the editor picked for the ad; if they left it on "Let Claude pick", check Revana's live list (`list_models`) and choose for the shot (native dialogue audio, number of reference images it accepts, clip length, price), then name the model and the reason in the quote. Where a model offers cheap drafts, draft first and render only the keeper at full resolution. Always get_quote first; anything over the ad's approved budget goes to the editor with `er quote` before it is made.
 - Fire one short test clip first (the opener), check the look and faces, then batch the rest with quote_video_batch and generate_video_batch. Never one by one.
 - Prompts are written in fixed blocks, in this order: Generation Goal, Reference Asset Roles, Unused Assets, Characters, Props, Scenes, Spatial Anchors, Event Script (timed), Emotion, Sound, Maintain Consistency. Merge blocks on a simple take; never drop asset roles, prop ownership or end states.
 - Every reference image has exactly one stated role ("@Image2 is used for Rosa's face, skin and hair; do not use its background or clothing"). List every attached image that is not used. Five references or fewer.

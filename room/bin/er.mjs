@@ -12,16 +12,15 @@
 //   er version ... --qa renders/v2.qa.json    attach the QA report (room/tools/qa.py final)
 //   er locks <adId> <locks.json>              post the locks (look, cast + voices, sets, product)
 //   er lock <adId> <lockId> [--image p] [--alts a.png,b.png] [--text ..] [--voice ..]
-//   er quote <adId> <jobId> --usd 12.40 --what "21 clips, Seedance 2.5"   ask the editor to OK a spend
+//   er quote <adId> <jobId> --usd 12.40 --what "21 clips on <model>"      ask the editor to OK a spend
 //   er spend <adId> --usd 0.36 --what "9 stills, Nano Banana Pro"         record money spent
 //   er rules <process> [<process> ...]        house + my rules for the processes a job touches
 //   er checks                                 every rule the editor made a check
 //   er learn "rule" --process clips --ad <adId> --because "the note" [--check]
 //   er note <adId> <v> "text" --t 3.2 [--kind cut] [--author "Tatsuki"] [--ref <frameio-comment-id>]
 //   er frameio <adId> <v> <url>              link a version sent for sign-off to its Frame.io review
-//   er rules-new                              my rules not yet shared with the team, by process
-//   er rules-shared                           mark them shared
-//   er config [--editor "Maven"] [--team-repo owner/edit-room]
+//   er models <models.json>                   save Revana's current model list for the board's pickers
+//   er config [--editor "Maven"]
 //   er phone                                  print phone links (Wi-Fi and tunnel)
 //   er jobs                                   jobs not finished (run at session start)
 //   er requeue <jobId>                        put a job left "working" by a closed session back in the queue
@@ -116,15 +115,9 @@ const JOB_PROCESSES = {
   learn: S.PROCESS_IDS,
   signoff: ['delivery', 'qa'],
   pull_comments: ['delivery'],
-  share_rules: [],
 };
 
 const LOCK_KINDS = ['look', 'character', 'set', 'product'];
-
-function sharedSet() {
-  const f = path.join(S.dirs.rules, '.shared');
-  return { f, set: new Set(S.readText(f).split('\n').filter(Boolean)) };
-}
 
 switch (cmd) {
   case 'next': {
@@ -143,7 +136,7 @@ switch (cmd) {
     }
     if (!job.adId) { out({ job }); break; }
     const ad = S.getAd(job.adId);
-    out({ job, adDir: adDir(job.adId), adTitle: ad?.title, level: ad?.level, stage: ad?.stage,
+    out({ job, adDir: adDir(job.adId), adTitle: ad?.title, level: ad?.level, stage: ad?.stage, models: ad?.models,
       read: `er rules ${(JOB_PROCESSES[job.type] || []).join(' ')}` });
     break;
   }
@@ -279,19 +272,11 @@ switch (cmd) {
     break;
   }
 
-  case 'rules-new':
-  case 'rules-shared': {
-    // Only rules this editor learned: imported team rules ([from: ...]) are not re-shared.
-    const { f, set } = sharedSet();
-    const fresh = S.PROCESS_IDS.map((p) => [p, S.ruleLines(S.readText(S.myRulesFile(p)))
-      .filter((l) => !/\[from: /.test(l) && !set.has(S.ruleCore(l)))]).filter(([, ls]) => ls.length);
-    if (cmd === 'rules-new') {
-      out(fresh.length ? fresh.map(([p, ls]) => `## ${p}\n${ls.join('\n')}`).join('\n\n') : '(nothing new)');
-    } else {
-      fresh.forEach(([, ls]) => ls.forEach((l) => set.add(S.ruleCore(l))));
-      fs.writeFileSync(f, [...set].join('\n') + '\n');
-      out('ok');
-    }
+  case 'models': {
+    const list = JSON.parse(fs.readFileSync(pos[0], 'utf8'));
+    if (!Array.isArray(list)) die('models.json must be an array of { id, name, kind: "video"|"image", price }');
+    S.setModels(list.filter((m) => m && m.id).map((m) => ({ id: String(m.id), name: String(m.name || m.id), kind: m.kind === 'image' ? 'image' : 'video', price: String(m.price || '') })));
+    out('ok');
     break;
   }
 
@@ -413,8 +398,7 @@ switch (cmd) {
   case 'config': {
     const patch = {};
     if (typeof flags.editor === 'string') patch.editor = flags.editor;
-    if (typeof flags['team-repo'] === 'string') patch.teamRepo = flags['team-repo'];
-    out({ ...S.setConfig(patch), teamDir: S.TEAM_DIR });
+    out(S.setConfig(patch));
     break;
   }
 

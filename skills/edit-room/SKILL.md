@@ -17,7 +17,7 @@ needs to approve)**, with variants branching off any version.
 
 Paths: `ROOM` is this plugin's `room/` folder (`${CLAUDE_PLUGIN_ROOT}/room`). `er` means
 `node "$ROOM/bin/er.mjs"`. `qa` means `python3 "$ROOM/tools/qa.py"`, `assemble` means
-`python3 "$ROOM/tools/assemble.py"`. The workspace is `~/EditRoom` unless `EDIT_ROOM_HOME`
+`python3 "$ROOM/tools/assemble.py"`, `render` means `python3 "$ROOM/tools/render.py"`. The workspace is `~/EditRoom` unless `EDIT_ROOM_HOME`
 is set.
 
 ## Starting a session
@@ -29,7 +29,9 @@ is set.
    connector isn't there, tell the editor to connect Revana in Claude's connector settings.
    Never ask for API keys in chat, and never print one.
 3. **Who's editing:** `er config`. If `editor` is empty, ask the editor's first name once and
-   run `er config --editor "<name>"`. It labels the rules they share.
+   run `er config --editor "<name>"`. It labels the rules they send to Tatsuki.
+   Then save Revana's current models for the board's pickers (`list_models`, then
+   `er models`; see `references/drama-production.md`).
 4. **Start the board** if it isn't already up:
    `curl -s localhost:4747/api/state >/dev/null || (nohup node "$ROOM/server.mjs" > ~/EditRoom/server.log 2>&1 &)`.
    Give the editor the link: http://localhost:4747. For their phone, run `er phone` and pass
@@ -62,11 +64,18 @@ touches; the editor's rules win when they disagree. Then:
 Files live in the ad's folder: `frames/`, `clips/`, `audio/`, `renders/`. Every path you
 hand to `er` is relative to it.
 
+## Which model
+
+`er next` prints the ad's `models`. A named model is the editor's choice: use it. Blank
+means you pick from Revana's live list for that job and say which and why in the quote.
+If the editor asks in chat what to use, look at `list_models` and recommend one. Never
+answer from memory; the list changes constantly.
+
 ## Spending (Revana)
 
 Quote before anything paid. Stills up to the ad's `budget.stills` need no approval; record
 them with `er spend`. Video always needs approval, as do stills past the budget:
-`er quote <adId> <jobId> --usd 12.40 --what "21 clips, Seedance 2.5, 480p drafts"`, then
+`er quote <adId> <jobId> --usd 12.40 --what "21 clips on <model>, drafts"`, then
 **stop working on that job** (don't call `er done`) and go back to listening. The editor
 approves on the board and the job comes back to you. Record what you actually spent with
 `er spend`. If it comes back `declined` and the job can't be done without spending (a first
@@ -112,9 +121,11 @@ The storyboard is approved. Make v1.
    stop. When it comes back approved: the opener first, check it, then the rest in one batch.
 2. Speech check every clip: `qa clip clips/s01.mp4 --line "You didn't ask."`. Under 70%:
    re-roll, at most twice. Same word slurs twice: rewrite the line and say so in the summary.
-3. Assemble: write `edl.json` and run `assemble edl.json`. It fails on any segment more than
-   45 ms out of sync; fix it rather than posting. Mix music and SFX on top, captions, end card,
-   at the ad's `level`.
+3. Build it in layers: write `edl-v1.json` (the cut), `captions-v1.ass`, and `recipe-v1.json`
+   (edl + captions + overlays + music + SFX; format in `render.py`'s header), then
+   `render recipe-v1.json`. It joins the clips frame-exact (fails on any segment more than
+   45 ms out of sync; fix it rather than posting), burns captions and overlays, mixes and
+   loudness-corrects, at the ad's `level`.
 4. `qa final renders/v1.mp4 --script script.txt --captions captions.ass`. Fix failures and
    re-render. Then watch it yourself (frames at every cut and text moment, once on mute).
 5. `er version <adId> --file renders/v1.mp4 --kind cut --qa renders/v1.qa.json --summary "..."`,
@@ -127,15 +138,18 @@ The storyboard is approved. Make v1.
    exactly what the editor was looking at.
 2. Apply every note. Kinds: `cut`, `pacing`, `captions`, `text`, `music`, `sound`, `regen`
    (regenerate the clip; quote it if it costs more than what's left of an approval), `grade`, `other`.
-3. Re-assemble, QA, watch, post with `--parent <v>`, `--qa`, and a summary that lists what
-   changed note by note.
+3. Copy the last version's recipe (and edl or captions if a note touches them), change only
+   what the notes ask for, and `render` it. Untouched layers are reused, so a captions or
+   music pass takes seconds, not a full re-render. QA, watch, post with `--parent <v>`,
+   `--qa`, and a summary that lists what changed note by note.
 4. Reply to **every** note: `er reply <adId> <v> <noteId> "Cut 0.4s of dead air before her line"`.
    If you couldn't do one, say why with `--status open` so it stays red.
 5. **Learn** (below), then `er done`.
 
 ### `variants`
 `payload.v` is the base version, `payload.types` a list, `payload.level` and `payload.detail`
-extra direction. One render per type (two or three for `hook_swap`), each posted with
+extra direction. Each variant is a copy of the base version's recipe with one layer
+changed, so shared layers are reused. One render per type (two or three for `hook_swap`), each posted with
 `--kind variant --variant <type> --parent <v> --qa ...` and a clear `--label` ("Hook: You didn't ask").
 - `hook_swap`: rank the 10 best hooks from `~/EditRoom/hooks.md` plus the brief's
   alternatives; make the top 2 or 3. Same body, new opening.
@@ -167,18 +181,6 @@ Read the comments on `payload.v`'s Frame.io asset with the Frame.io connector. F
 `er note <adId> <v> "<text>" --t <seconds> --author "<name>" --ref <comment id>` (the ref
 stops duplicates). Then `er done --message "Pulled 6 comments"`. They appear as open notes,
 and the editor sends them to you like any others.
-
-### `share_rules` (no ad)
-The editor wants to share their new rules with the team.
-1. `er config` for `editor` and `teamRepo`. No editor name: fail with "Add your name on the Rules page first".
-2. `er rules-new`. Nothing new: `er done --message "Nothing new to share"`.
-3. Team copy at `~/EditRoom/team`: if it's missing, `gh repo clone <teamRepo> ~/EditRoom/team`;
-   else `git -C ~/EditRoom/team pull --ff-only`. No access: fail with "Ask Tatsuki to add you to <teamRepo> on GitHub".
-4. New branch `rules/<editor>-<YYYY-MM-DD>`. Append each process's new lines to
-   `learnings/<process>/submitted/<editor-slug>.md` (create with a `# <Editor>: <process>` title; skip lines already there).
-5. Commit as the editor (`git add` those files only), push, `gh pr create` with a title like
-   "Rules from Maven: 4 new (captions, clips)" and the rules in the body.
-6. `er rules-shared`, then `er done --message "PR opened: <url>"`.
 
 ## Learning rules (how the board gets better)
 

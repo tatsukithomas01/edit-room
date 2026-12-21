@@ -12,9 +12,10 @@ How a rule travels:
 
 1. **Learned.** An editor's note turns out to be a pattern, not a one-off. Claude saves it to
    that editor's `~/EditRoom/rules/<process>.md`. It applies to their ads from then on.
-2. **Shared.** The editor clicks "Share new rules" on the Rules page. Claude opens a pull
-   request adding them to `submitted/<editor>.md` here.
-3. **Imported (optional).** Once merged, other editors see them on their Rules page under
+2. **Shared.** The editor clicks "Copy new rules" on the Rules page and pastes them to
+   Tatsuki in Slack. He adds the ones worth sharing to `submitted/<editor>.md` here. Editors
+   need no GitHub access.
+3. **Imported (optional).** After the next plugin update, other editors see them on their Rules page under
    "From the team" and tick the ones they want. Nobody gets a rule they didn't choose.
 4. **House.** When a rule has proven itself across editors, Tatsuki moves it into `house.md`
    and it ships to everyone with the next plugin update.
