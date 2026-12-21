@@ -227,12 +227,6 @@
   <label>Client</label><input id="nClient" placeholder="Ziella">
   <label>Brief link (Google Doc)</label><input id="nUrl" placeholder="https://docs.google.com/...">
   <label>Brief, script or scene outline</label><textarea id="nBrief" rows="7" placeholder="Paste the editor brief or the script. Claude builds the storyboard from this."></textarea>
-  <label>Edit level</label>
-  <select id="nLevel">
-    <option value="ugly">Ugly: looks like someone's mum made it</option>
-    <option value="standard" selected>Standard</option>
-    <option value="polished">Polished: full film treatment</option>
-  </select>
   <label>Start with</label>
   <select id="nStart">
     <option value="locks" selected>Locks first: look, cast and voices, sets, product (recommended)</option>
@@ -263,15 +257,12 @@ const toast = (msg) => { const d = document.createElement('div'); d.className = 
 const COLS = [
   ['brief', 'Brief'], ['storyboard', 'Locks & storyboard'], ['claude', 'With Claude'], ['review', 'Review'], ['approved', 'Approved'],
 ];
-const LEVELS = [['ugly', 'Ugly'], ['standard', 'Standard'], ['polished', 'Polished']];
 const KINDS = ['cut', 'pacing', 'captions', 'text', 'music', 'sound', 'regen', 'grade', 'other'];
 const VARIANTS = [
   ['hook_swap', 'Hook swaps', 'New opening hooks off the same body. Claude ranks the top 10 from your hook bank.'],
   ['alt_opening', 'Alternate openings', 'A different ~10s cold-open scene into the same main hook.'],
   ['tighten', 'Tighter cut', 'Cut repeated beats and dead air, same story.'],
   ['cutdown', 'Short cutdown', 'A 45 to 60s version of the same story.'],
-  ['ugly', 'Ugly version', 'Minimal editing, PNG overlays, plain captions. Feels homemade.'],
-  ['polished', 'Polished version', 'Fuller grade, more motion, more sound design.'],
   ['music', 'Music swap', 'A different track or music envelope.'],
   ['end_card', 'End card or offer swap', 'New end card, offer or closing proof.'],
   ['proof_close', 'Add proof close', 'Reviews, numbers or a customer quote before the CTA.'],
@@ -336,7 +327,6 @@ function renderBoard() {
           <div class="meta">${esc(a.client || '')}${a.client ? ' · ' : ''}${ago(a.updated)}</div>
           <div class="pills">
             ${a.latest ? `<span class="pill">v${a.latest}</span>` : ''}
-            <span class="pill">${esc(a.level)}</span>
             ${a.openNotes ? `<span class="pill red">${a.openNotes} open note${a.openNotes > 1 ? 's' : ''}</span>` : ''}
             ${a.failed ? '<span class="pill red">job failed</span>' : ''}
             ${a.quote ? `<span class="pill amber">needs your OK: $${a.quote.usd}</span>` : ''}
@@ -369,8 +359,6 @@ function renderAd(first) {
       <h2>${esc(ad.title)}</h2>
       ${ad.client ? `<span class="pill">${esc(ad.client)}</span>` : ''}
       <div class="spacer"></div>
-      <span class="muted">Edit level</span>
-      <div class="seg">${LEVELS.map(([k, l]) => `<button class="${ad.level === k ? 'on' : ''}" onclick="act({action:'setLevel',level:'${k}'})">${l}</button>`).join('')}</div>
       ${ad.stage === 'approved' ? `<button onclick="act({action:'reopen'})">Reopen</button>` : ''}
       ${spent ? `<span class="pill" title="Revana spend on this ad">$${spent.toFixed(2)} spent</span>` : ''}
     </div>
@@ -640,7 +628,7 @@ function sendNotes(v) { act({ action: 'sendNotes', v, general: $('#general').val
 function makeVariants(v) {
   const types = [...document.querySelectorAll('input[name=vt]:checked')].map((x) => x.value);
   if (!types.length) return toast('Pick at least one variant');
-  act({ action: 'variants', v, types, level: cur.ad.level, detail: $('#vDetail').value.trim() }).then(() => toast('Sent to Claude'));
+  act({ action: 'variants', v, types, detail: $('#vDetail').value.trim() }).then(() => toast('Sent to Claude'));
 }
 
 async function act(body) {
@@ -741,7 +729,7 @@ $('#newBtn').onclick = () => { newDlg.showModal(); $('#nTitle').focus(); };
 $('#nGo').onclick = async () => {
   const title = $('#nTitle').value.trim();
   if (!title) return toast('Give the ad a name');
-  const { ad } = await api('/api/ads', { title, client: $('#nClient').value.trim(), briefUrl: $('#nUrl').value.trim(), brief: $('#nBrief').value, level: $('#nLevel').value, start: $('#nStart').value, stillsBudget: Number($('#nBudget').value) });
+  const { ad } = await api('/api/ads', { title, client: $('#nClient').value.trim(), briefUrl: $('#nUrl').value.trim(), brief: $('#nBrief').value, start: $('#nStart').value, stillsBudget: Number($('#nBudget').value) });
   newDlg.close();
   ['#nTitle', '#nClient', '#nUrl', '#nBrief'].forEach((s) => ($(s).value = ''));
   location.hash = '#/ad/' + ad.id;

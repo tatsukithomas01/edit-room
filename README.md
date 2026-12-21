@@ -27,8 +27,8 @@ Brief ─▶ Locks ─▶ Storyboard ─▶ OK the spend ─▶ First cut ─▶
 - **QA on every version.** Each version shows a QA badge: dead air, black frames, audio and
   picture in sync (each segment measured, 45 ms max), loudness, every scripted word heard,
   captions matching the audio.
-- **Variants off any version.** Hook swaps, alternate openings, tighter cut, cutdown, ugly or
-  polished versions, music swap, end card swap, proof close.
+- **Variants off any version.** Hook swaps, alternate openings, tighter cut, cutdown,
+  music swap, end card swap, proof close.
 - **Frame.io only for sign-off.** Internal versions stay on the board. When a client or
   Tatsuki needs to approve, click **Send for sign-off** and Claude uploads the master. Their
   comments come back as notes with **Pull comments**.
@@ -61,7 +61,7 @@ In Claude Code, run `/edit-room`. Claude starts the board and gives you the link
 (http://localhost:4747). Leave that Claude window open; it's listening for your clicks. The
 dot in the top right of the board goes green when Claude is listening.
 
-1. **New ad** → paste the brief (or its Google Doc link) → pick the edit level.
+1. **New ad** → paste the brief (or its Google Doc link) → **Create and start**.
 2. **Locks** tab: approve or change the look, cast, voices, sets, product → **Approve locks**.
 3. **Storyboard** tab: approve frames, send changes → **Approve storyboard → first cut**.
 4. OK the spend when the yellow bar asks.

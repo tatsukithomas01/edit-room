@@ -137,7 +137,6 @@ function summary(ad, busy, failed) {
     id: ad.id,
     title: ad.title,
     client: ad.client,
-    level: ad.level,
     stage: ad.stage,
     column: column(ad, busy, failed),
     versions: ad.versions.length,
@@ -278,7 +277,7 @@ function act(adId, body) {
           throw new Error(`${pending.length} frame(s) not approved yet`);
         if ((ad.locks || []).length && !ad.locksApproved) throw new Error('Approve the locks first (Locks tab)');
         ad.stage = 'cut';
-        job = S.enqueue(ad.id, 'build_cut', { level: ad.level });
+        job = S.enqueue(ad.id, 'build_cut', {});
         S.log(ad, 'editor', 'Approved the storyboard, first cut requested');
         break;
       }
@@ -321,7 +320,6 @@ function act(adId, body) {
         job = S.enqueue(ad.id, 'variants', {
           v: ver.v,
           types,
-          level: body.level || ad.level,
           hooks: body.hooks || [],
           detail: body.detail || '',
         });
@@ -333,7 +331,7 @@ function act(adId, body) {
         ver.status = 'approved';
         ad.stage = 'approved';
         fs.appendFileSync(path.join(S.dirs.rules, 'gold.md'),
-          `- [${S.now().slice(0, 10)}] ${ad.id} v${ver.v} (${ad.level}): ${ver.summary || ver.label} -> ads/${ad.id}/${ver.file}\n`);
+          `- [${S.now().slice(0, 10)}] ${ad.id} v${ver.v}: ${ver.summary || ver.label} -> ads/${ad.id}/${ver.file}\n`);
         job = S.enqueue(ad.id, 'learn', { v: ver.v, reason: 'approved' });
         S.log(ad, 'editor', `Approved v${ver.v}`);
         break;
@@ -433,10 +431,6 @@ function act(adId, body) {
       case 'reopen':
         ad.stage = ad.versions.length ? 'review' : 'storyboard';
         S.log(ad, 'editor', 'Reopened');
-        break;
-      case 'setLevel':
-        if (!['ugly', 'standard', 'polished'].includes(body.level)) throw new Error('bad level');
-        ad.level = body.level;
         break;
       case 'update':
         for (const k of ['title', 'client', 'brief', 'briefUrl']) if (k in body) ad[k] = body[k];

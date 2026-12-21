@@ -42,7 +42,7 @@ export const PROCESSES = [
   ['assembly', 'Assembly', 'Joining clips, sync, format, naming'],
   ['captions-text', 'Captions & text', 'Captions, inserts, on-screen type'],
   ['music-sound', 'Music & sound', 'Music, SFX, mix, loudness'],
-  ['hooks-variants', 'Hooks & variants', 'Hook swaps, cutdowns, edit levels'],
+  ['hooks-variants', 'Hooks & variants', 'Hook swaps, cutdowns, alternate openings'],
   ['end-card', 'End card & proof', 'Offer, reviews, proof, CTA'],
   ['qa', 'QA', 'Checks before any version is posted'],
   ['delivery', 'Delivery', 'Exports, Frame.io sign-off, file handover'],
@@ -158,7 +158,7 @@ export function saveAd(ad) {
   return ad;
 }
 
-export function createAd({ title, client = '', brief = '', briefUrl = '', level = 'standard', stillsBudget = 3 }) {
+export function createAd({ title, client = '', brief = '', briefUrl = '', stillsBudget = 3 }) {
   let adId = slug(title);
   let n = 2;
   while (fs.existsSync(path.join(dirs.ads, adId))) adId = slug(title) + '-' + n++;
@@ -173,7 +173,6 @@ export function createAd({ title, client = '', brief = '', briefUrl = '', level 
     brief,
     briefUrl,
     stage: 'brief', // brief | locks | storyboard | cut | review | approved
-    level, // ugly | standard | polished
     locks: [], // look, characters (with voice), sets, product: approved before any frame or clip
     scenes: [],
     versions: [],

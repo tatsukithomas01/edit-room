@@ -136,7 +136,7 @@ switch (cmd) {
     }
     if (!job.adId) { out({ job }); break; }
     const ad = S.getAd(job.adId);
-    out({ job, adDir: adDir(job.adId), adTitle: ad?.title, level: ad?.level, stage: ad?.stage, models: ad?.models,
+    out({ job, adDir: adDir(job.adId), adTitle: ad?.title, stage: ad?.stage, models: ad?.models,
       read: `er rules ${(JOB_PROCESSES[job.type] || []).join(' ')}` });
     break;
   }

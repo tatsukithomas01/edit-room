@@ -125,7 +125,7 @@ The storyboard is approved. Make v1.
    (edl + captions + overlays + music + SFX; format in `render.py`'s header), then
    `render recipe-v1.json`. It joins the clips frame-exact (fails on any segment more than
    45 ms out of sync; fix it rather than posting), burns captions and overlays, mixes and
-   loudness-corrects, at the ad's `level`.
+   loudness-corrects.
 4. `qa final renders/v1.mp4 --script script.txt --captions captions.ass`. Fix failures and
    re-render. Then watch it yourself (frames at every cut and text moment, once on mute).
 5. `er version <adId> --file renders/v1.mp4 --kind cut --qa renders/v1.qa.json --summary "..."`,
@@ -147,7 +147,7 @@ The storyboard is approved. Make v1.
 5. **Learn** (below), then `er done`.
 
 ### `variants`
-`payload.v` is the base version, `payload.types` a list, `payload.level` and `payload.detail`
+`payload.v` is the base version, `payload.types` a list, and `payload.detail`
 extra direction. Each variant is a copy of the base version's recipe with one layer
 changed, so shared layers are reused. One render per type (two or three for `hook_swap`), each posted with
 `--kind variant --variant <type> --parent <v> --qa ...` and a clear `--label` ("Hook: You didn't ask").
@@ -156,7 +156,6 @@ changed, so shared layers are reused. One render per type (two or three for `hoo
 - `alt_opening`: a new ~10 s cold-open scene (new clips, so quote) into the same main hook.
 - `tighten`: drop repeated beats and dead air, same story. Say what was cut.
 - `cutdown`: 45 to 60 s version of the same story.
-- `ugly` / `polished`: the same cut at that level.
 - `music`: a different track or envelope. No track supplied: `er fail <jobId> --error "Need a music file in audio/"`.
 - `end_card`: new end card or offer from the brief.
 - `proof_close`: reviews, numbers or a customer quote before the CTA, only from the brief.
