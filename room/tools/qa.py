@@ -33,6 +33,8 @@ import re
 import subprocess
 import sys
 
+import _env  # noqa: F401  picks a full ffmpeg and a Python with numpy + faster-whisper
+
 TARGET_LUFS, LUFS_TOL, MAX_TP = -14.0, 1.0, -1.0
 
 

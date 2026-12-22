@@ -24,7 +24,7 @@ is set.
 
 1. **Check the tools once:** `node -v` (18+), `ffmpeg -version`, `python3 -c "import numpy, faster_whisper"`.
    Missing Python packages: `pip install numpy faster-whisper`. Missing ffmpeg: tell the
-   editor how to install it (`brew install ffmpeg` on a Mac) and stop.
+   editor how to install it (`brew install ffmpeg-full` on a Mac; plain `ffmpeg` cannot burn in captions) and stop.
 2. **Revana:** generation runs through the Revana connector. Call `get_balance` once. If the
    connector isn't there, tell the editor to connect Revana in Claude's connector settings.
    Never ask for API keys in chat, and never print one.

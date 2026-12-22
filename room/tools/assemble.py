@@ -34,6 +34,8 @@ import subprocess
 import sys
 import tempfile
 
+import _env  # noqa: F401  picks a full ffmpeg and a Python with numpy + faster-whisper
+
 MAX_DRIFT_MS = 45.0
 IMAGE_EXT = {'.png', '.jpg', '.jpeg', '.webp'}
 

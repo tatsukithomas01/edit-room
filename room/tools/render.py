@@ -38,6 +38,8 @@ import subprocess
 import sys
 import time
 
+import _env  # noqa: F401  picks a full ffmpeg and a Python with numpy + faster-whisper
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 

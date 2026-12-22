@@ -42,7 +42,7 @@ You need Claude Code, Node 18+, ffmpeg and Python 3, plus the Revana connector i
 (and Frame.io if you'll send things for sign-off).
 
 ```bash
-brew install node ffmpeg        # Mac; skip what you already have
+brew install node ffmpeg-full   # Mac; plain ffmpeg cannot burn in captions
 pip3 install numpy faster-whisper
 ```
 
