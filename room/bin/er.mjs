@@ -3,6 +3,7 @@
 //
 //   er next [--wait 540]                      claim the next job (blocks up to N seconds)
 //   er ad <adId>                              print ad.json and the ad folder path
+//   er client <adId>                          the client's folder: end card, offer, hard words, caption style
 //   er storyboard <adId> <scenes.json>        replace the storyboard (stage -> storyboard)
 //   er frame <adId> <sceneId> <frameId> --path frames/x.png [--shot "..."] [--alts a.png,b.png]
 //   er version <adId> --file renders/v2.mp4 --summary "what changed" [--label ..] [--parent 1]
@@ -370,6 +371,24 @@ switch (cmd) {
       total = ad.spend.reduce((n, x) => n + x.usd, 0);
     });
     out({ spentOnThisAd: Math.round(total * 100) / 100 });
+    break;
+  }
+
+  case 'client': {
+    // What is fixed once per client and reused on every ad, so it cannot drift between ads.
+    const ad = S.getAd(pos[0]) || die('ad not found');
+    const name = (ad.client || '').trim() || die('this ad has no client set');
+    const dir = path.join(S.HOME, 'clients', S.slug(name));
+    fs.mkdirSync(dir, { recursive: true });
+    const has = (f) => (fs.existsSync(path.join(dir, f)) ? path.join(dir, f) : null);
+    out({
+      client: name,
+      clientDir: dir,
+      endCard: has('end-card.mp4') || has('end-card.png'),
+      offer: has('offer.txt') ? fs.readFileSync(path.join(dir, 'offer.txt'), 'utf8').trim() : null,
+      hardWords: has('hard-words.txt'),
+      captionStyle: has('captions.json'),
+    });
     break;
   }
 

@@ -119,14 +119,17 @@ Then `er done`.
 The storyboard is approved. Make v1.
 1. Write every clip prompt (block grammar, `er rules clips`), quote the batch, `er quote`,
    stop. When it comes back approved: the opener first, check it, then the rest in one batch.
-2. Speech check every clip: `qa clip clips/s01.mp4 --line "You didn't ask."`. Under 70%:
-   re-roll, at most twice. Same word slurs twice: rewrite the line and say so in the summary.
-3. Build it in layers: write `edl-v1.json` (the cut), `captions-v1.ass`, and `recipe-v1.json`
+2. Speech check every clip: `qa clip clips/s01.mp4 --line "You didn't ask." --hard-words <file>`
+   (`er client <adId>` gives the client's hard-words file, end card, offer and caption style).
+   Under 70% or a hard word not heard right: re-roll, at most twice. Same word slurs twice:
+   rewrite the line and say so in the summary.
+3. Build it in layers: write `edl-v1.json` (the cut, ending on the client's end card), make
+   `captions-v1.ass` with `python3 "$ROOM/tools/captions.py"` (never by hand), and `recipe-v1.json`
    (edl + captions + overlays + music + SFX; format in `render.py`'s header), then
    `render recipe-v1.json`. It joins the clips frame-exact (fails on any segment more than
    45 ms out of sync; fix it rather than posting), burns captions and overlays, mixes and
    loudness-corrects.
-4. `qa final renders/v1.mp4 --script script.txt --captions captions.ass`. Fix failures and
+4. `qa final renders/v1.mp4 --script script.txt --captions captions-v1.ass --edl edl-v1.json --hard-words <file>`. Fix failures and
    re-render. Then watch it yourself (frames at every cut and text moment, once on mute).
 5. `er version <adId> --file renders/v1.mp4 --kind cut --qa renders/v1.qa.json --summary "..."`,
    then `er done`.

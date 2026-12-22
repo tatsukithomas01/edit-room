@@ -6,3 +6,4 @@
 - assemble.py fades each clip's sound in and out for 80 ms at the join, so the room tone doesn't jump between clips. Leave it on; change `audio_fade` in the edl only if a line starts or ends right on a cut and gets clipped.
 - Keep each version's recipe, edl and captions file (`recipe-v3.json`, `edl-v3.json`, `captions-v3.ass`). The next version copies them and changes only what the notes touch. Variants are a copy of the recipe with one layer swapped.
 - Name renders `v<n>-<short-label>.mp4`. Review copies under 30MB (720p, about 900k). Masters at full quality in `renders/master/`.
+- The same footage is not used twice within a minute, and a shot where nobody speaks and nothing changes is held about 2 seconds, not 4. `qa final ... --edl edl-v<n>.json` lists both; every item it lists is either fixed or explained in the version summary.
