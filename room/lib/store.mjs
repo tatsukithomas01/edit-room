@@ -158,7 +158,7 @@ export function saveAd(ad) {
   return ad;
 }
 
-export function createAd({ title, client = '', brief = '', briefUrl = '', stillsBudget = 3 }) {
+export function createAd({ title, client = '', brief = '', briefUrl = '' }) {
   let adId = slug(title);
   let n = 2;
   while (fs.existsSync(path.join(dirs.ads, adId))) adId = slug(title) + '-' + n++;
@@ -176,7 +176,6 @@ export function createAd({ title, client = '', brief = '', briefUrl = '', stills
     locks: [], // look, characters (with voice), sets, product: approved before any frame or clip
     scenes: [],
     versions: [],
-    budget: { stills: Number(stillsBudget) || 3 }, // USD Claude may spend on stills without asking
     spend: [], // { usd, what, at }
     models: { video: '', stills: '' }, // '' = Claude recommends from Revana's live list
     quote: null, // { jobId, usd, what, at }: Claude is waiting for the editor to OK this spend

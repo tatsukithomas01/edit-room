@@ -20,8 +20,7 @@ Brief ─▶ Locks ─▶ Storyboard ─▶ OK the spend ─▶ First cut ─▶
 - **Pick the model, or don't.** Choose a video and stills model per ad from Revana's current
   list, or leave it on "Let Claude pick". Not sure? Ask Claude in the chat.
 - **You approve the spend.** Generation runs on Revana. Claude quotes before any video and
-  the board asks you to OK it (one tap on your phone). Stills under the ad's small budget
-  don't ask.
+  the board asks you to OK it (one tap on your phone). Stills don't ask.
 - **Notes on the timeline.** Press `N` while watching to pause and type a note at that exact
   moment. **Send notes to Claude**; the next version comes back with a reply under every note.
 - **QA on every version.** Each version shows a QA badge: dead air, black frames, audio and

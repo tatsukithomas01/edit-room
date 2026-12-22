@@ -404,9 +404,6 @@ function act(adId, body) {
       case 'setModels':
         ad.models = { video: String(body.video ?? ad.models?.video ?? '').slice(0, 60), stills: String(body.stills ?? ad.models?.stills ?? '').slice(0, 60) };
         break;
-      case 'setBudget':
-        ad.budget = { ...(ad.budget || {}), stills: Math.max(0, Number(body.stills) || 0) };
-        break;
       // ---- Frame.io is for sign-off only (client or Tatsuki), not every internal version.
       case 'sendForSignoff': {
         const ver = findVersion(ad, body.v);

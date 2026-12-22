@@ -225,15 +225,12 @@
   <h2>New ad</h2>
   <label>Ad name</label><input id="nTitle" placeholder="Ziella, 3 AM, hook test">
   <label>Client</label><input id="nClient" placeholder="Ziella">
-  <label>Brief link (Google Doc)</label><input id="nUrl" placeholder="https://docs.google.com/...">
-  <label>Brief, script or scene outline</label><textarea id="nBrief" rows="7" placeholder="Paste the editor brief or the script. Claude builds the storyboard from this."></textarea>
+  <label>Brief</label><textarea id="nBrief" rows="7" placeholder="Paste the brief's Google Doc link, or the brief itself. Claude builds the storyboard from this."></textarea>
   <label>Start with</label>
   <select id="nStart">
     <option value="locks" selected>Locks first: look, cast and voices, sets, product (recommended)</option>
     <option value="storyboard">Straight to the storyboard (no recurring cast or sets)</option>
   </select>
-  <label>Claude may spend this much on stills without asking (US$)</label>
-  <input id="nBudget" type="number" min="0" step="0.5" value="3">
   <div class="row" style="margin-top:16px;justify-content:flex-end">
     <button class="ghost" onclick="newDlg.close()">Cancel</button>
     <button class="primary" id="nGo">Create and start</button>
@@ -408,9 +405,7 @@ function modelRow() {
 const LOCKKINDS = [['look', 'Look'], ['character', 'Cast and voices'], ['set', 'Sets'], ['product', 'Product']];
 function renderLocks() {
   const ad = cur.ad, busy = !!activeJob(), locks = ad.locks || [];
-  const budget = modelRow() + `<div class="row muted" style="margin-bottom:12px">Claude may spend up to
-    $<input type="number" min="0" step="0.5" value="${ad.budget?.stills ?? 3}" style="width:80px" onchange="act({action:'setBudget',stills:this.value})">
-    on stills for this ad without asking. Video always asks first.</div>`;
+  const budget = modelRow();
   if (!locks.length) {
     $('#tab').innerHTML = budget + `<div class="empty"><h2>No locks yet</h2>
       <p>${busy ? 'Claude is on it.' : 'Locks fix the look, every character (and their voice), every set and the product before anything else is drawn, so nothing drifts later.'}</p>
@@ -729,9 +724,10 @@ $('#newBtn').onclick = () => { newDlg.showModal(); $('#nTitle').focus(); };
 $('#nGo').onclick = async () => {
   const title = $('#nTitle').value.trim();
   if (!title) return toast('Give the ad a name');
-  const { ad } = await api('/api/ads', { title, client: $('#nClient').value.trim(), briefUrl: $('#nUrl').value.trim(), brief: $('#nBrief').value, start: $('#nStart').value, stillsBudget: Number($('#nBudget').value) });
+  const text = $('#nBrief').value.trim(), isLink = /^https?:\/\/\S+$/.test(text);   // one box: a link or the brief itself
+  const { ad } = await api('/api/ads', { title, client: $('#nClient').value.trim(), briefUrl: isLink ? text : '', brief: isLink ? '' : text, start: $('#nStart').value });
   newDlg.close();
-  ['#nTitle', '#nClient', '#nUrl', '#nBrief'].forEach((s) => ($(s).value = ''));
+  ['#nTitle', '#nClient', '#nBrief'].forEach((s) => ($(s).value = ''));
   location.hash = '#/ad/' + ad.id;
 };
 document.addEventListener('keydown', (e) => {

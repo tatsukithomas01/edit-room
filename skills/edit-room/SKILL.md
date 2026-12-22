@@ -73,8 +73,8 @@ answer from memory; the list changes constantly.
 
 ## Spending (Revana)
 
-Quote before anything paid. Stills up to the ad's `budget.stills` need no approval; record
-them with `er spend`. Video always needs approval, as do stills past the budget:
+Stills never need approval: make them and record the cost with `er spend`. Video always
+needs approval. Quote it first:
 `er quote <adId> <jobId> --usd 12.40 --what "21 clips on <model>, drafts"`, then
 **stop working on that job** (don't call `er done`) and go back to listening. The editor
 approves on the board and the job comes back to you. Record what you actually spent with

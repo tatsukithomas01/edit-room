@@ -31,9 +31,8 @@ One key, one balance, through the Revana connector (MCP). No API keys in files.
   **Transcripts:** faster-whisper with word timestamps (`pip install faster-whisper`).
 
 ### Spending
-- Stills: spend up to the ad's `budget.stills` (set on the board, default $3) without
-  asking. Record every spend with `er spend <adId> --usd <n> --what "<what>"`.
-- Video, and stills past that budget: quote first, then
+- Stills: no approval needed. Record every spend with `er spend <adId> --usd <n> --what "<what>"`.
+- Video: quote first, then
   `er quote <adId> <jobId> --usd <n> --what "21 clips on <model>, 1080p (picked for native dialogue)"`, and stop work
   on that job. The editor approves or declines on the board (phone included); the job comes
   back with `payload.spend.approvedUsd` or `payload.spend.declined`. Stay within the approved
