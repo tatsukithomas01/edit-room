@@ -10,6 +10,7 @@
 - One speaker per segment: "<A> says in English: {line}. <B> listens with his mouth naturally closed."
 - Hands: describe contact, not gestures. Expand camera jargon into what you would see ("she stays sharp; the kitchen behind her falls into soft blur").
 - Resolution, aspect ratio, duration and audio are API settings. Never put them in the prompt, and no generic negative-prompt packs.
+- No music or score in any generated clip. The Sound block says what is heard: the spoken line, room tone and the natural sounds of the scene, nothing else. The score goes on afterwards as its own layer in the mix. A clip that comes back with music under it is regenerated or muted, never cut in.
 - Attach the product reference only to clips where the product is on screen.
 - Speech check every clip: `qa.py clip <clip> --line "<the line>"`. Under 70% match = regenerate. At most 2 re-rolls per clip, because clips cost money.
 - Two-strike law: if the same word slurs twice, stop re-rolling and rewrite the line ("on the dot" becomes "like clockwork"), then tell the editor on the board.

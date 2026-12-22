@@ -15,6 +15,7 @@ edl.json (paths relative to the edl's folder, normally the ad folder):
   {
     "out": "renders/v3-picture.mov",        .mov/.mkv keeps PCM (for mixing), .mp4 gets AAC
     "fps": 24, "width": 1080, "height": 1920, "sample_rate": 48000,
+    "audio_fade": 0.08,                      optional: seconds of fade in/out on each clip's sound (0 = hard cuts)
     "segments": [
       {"src": "clips/s01-a.mp4", "in": 0.0, "out": 5.2},
       {"src": "frames/insert-email.png", "in": 0, "out": 2.5, "audio": "silent"},
@@ -108,6 +109,7 @@ def main():
     fps = int(edl.get('fps', 24))
     w, h = int(edl.get('width', 1080)), int(edl.get('height', 1920))
     sr = int(edl.get('sample_rate', 48000))
+    fade = float(edl.get('audio_fade', 0.08))   # seconds of volume fade at each end of a clip's sound
     if sr % fps:
         sys.exit(f'sample_rate {sr} is not a whole number of samples per frame at {fps} fps')
     spf = sr // fps
@@ -160,7 +162,11 @@ def main():
             if mode == 'keep':
                 achain = (f'[0:a]aresample={sr},aformat=channel_layouts=stereo,'
                           f'atrim=start_sample={f_in * spf}:end_sample={f_in * spf + samples},asetpts=PTS-STARTPTS,'
-                          f'apad=whole_len={samples},atrim=end_sample={samples}[a]')
+                          f'apad=whole_len={samples},atrim=end_sample={samples}')
+                fd = min(fade, samples / sr / 4)
+                if fd > 0:      # soften the join so room tone doesn't jump from clip to clip
+                    achain += f',afade=t=in:d={fd:.4f},afade=t=out:st={samples / sr - fd:.4f}:d={fd:.4f}'
+                achain += '[a]'
                 ain = []
             else:
                 ain = ['-f', 'lavfi', '-i', f'anullsrc=r={sr}:cl=stereo']
